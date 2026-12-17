@@ -2,23 +2,35 @@
 
 ## Wander · yüzey deneyi
 
-Kabul ölçütü, boş başlayıp farklı açılardan çizilen alanı aynı gövdede ölçülü kalıba ve simülasyona taşımak. Bu atölye teknik prototip. Ürün akışı, platform, estetik ve aşama kararı açık. Dönel profil yalnız eski kayıtların ve karşılaştırmanın yolu.
+[Ön çalışma · 69 sn](examples/wander-front.mp4) · [Düzenlenebilir JSON](examples/wander-front.json) · [Kalıp ZIP](examples/wander-front.zip) · [SVG](examples/wander-front.svg)
 
-**Terzi → Omuz → 3D kalem → Alanı kapat → Kalıba aç**. Çözgü ve atkı için yüzde, kayma için derece sınırını deney öncesi seç. Turuncu noktada aşım varsa yön ve konumla **Böl**, yeniden aç ve mavi noktayı karşılaştır. **Yedir** kararını dikiş başına ver. Kontrol değerleri kumaş sertifikası değildir.
+[Sırt çalışması · 64 sn](examples/wander-back.mp4) · [Düzenlenebilir JSON](examples/wander-back.json) · [Kalıp ZIP](examples/wander-back.zip) · [SVG](examples/wander-back.svg)
 
-[Kalem](web/space.js) → [üçgen metrikleri](dressform.py) → [belge ve ağ](workshop.py) → [temas](src/contact.rs) → [kalıp](production.py). [Yönlü gerinim referansı](licenses/garment-flattening.txt) · [Anny kesitleri](licenses/anny.txt) · [Sayısal kontrol](tests/wander.py). İlk yerel koşuda iki profil, boş profilde paket ölçümü ve üç kamera geçti. İlk açık iş temiz kurulumdaki tekrardır.
+**Kabul** · Kategori seçmeden farklı açılardan çizilen alanı aynı gövdede ölçülü kalıba ve simülasyona taşı. İzinli kopyanın seçili sürümünden üret. Atölye teknik prototip. Ürün akışı, estetik ve platform açık. Dönel profil eski kayıtlar için korunuyor. Yeni çizimde omuz ve sırtı ayırmak için ortak üçgen yüzey kullanılıyor.
 
-**Seçenekler.** ARAP, NumPy ile yerel dönme ve global en küçük kareler adımları kullanır. LSCM için isteğe bağlı [libigl 2.6.3](https://pypi.org/project/libigl/2.6.3/) ve SciPy kur. İki sınır noktalı çözümü yüzey alanına ölçekliyoruz. Aynı 121 üçgende Terzi gövdesinde en yüksek mutlak çözgü hatası ARAP ile %20,27 ve LSCM ile %22,02. Anny kesitlerinde %6,26 ve %4,71. Yöntem seçimi açık. [Anny 0.6.2](anny_form.py) nötr MPFB2 gövdesinden 36 × 48 yarıçapı çevrimdışı ölçer. İki manken de kurulumda hazır. Anny, PyTorch ve libigl olmadan kaydı düzenleyebilir ve kalıp alabilirsin.
+**Dene** · `./setup-export` ve ardından `./launch --actor ada --port 8765`. [Atölyede](http://127.0.0.1:8765/) **Terzi → Omuz → 3D kalem → Alanı kapat → Kalıba aç**. Turuncu noktada aşım varsa yön ve konumla **Böl**, yeniden aç ve mavi noktayı karşılaştır. **Yedir** kararını dikiş başına ver. **Aç · JSON / ZIP** ile önce JSON’u, ardından aynı isimli ZIP’i seç. Ön çalışmada Yüzey 1 K3, sırtta Yüzey 1 K1.
+
+[Kalem](web/space.js) → [açınım](dressform.py) → [belge ve ağ](workshop.py) → [Rust teması](src/contact.rs) → [üretim](production.py). [Anny kesitleri](licenses/anny.txt) isteğe bağlı bir gövdedir. [Yönlü gerinim referansı](licenses/garment-flattening.txt) ve [libigl](https://pypi.org/project/libigl/2.6.3/) karşılaştırması [sayısal sınamada](tests/wander.py). NumPy ile ARAP varsayılandır. LSCM kuruluysa aynı taslakta denenebilir. Hazır kalıpların düzenlenmesi için Anny, PyTorch veya libigl gerekmez.
+
+**Temiz tekrar** · Motor [25a8ce5](https://github.com/nosey-dewdrop/lilipli/commit/25a8ce5e32cbd23de7c3388ced5c3c2494cc9526), örnekler `8d9760d`. [Tarayıcı sınaması](tests/atelier.py) boş başladı ve ayrı profilde SVG’den 156,004 ve 98,006 mm okudu. Ön çizimde aynı yerde mutlak çözgü hatası %20,26’dan %5,08’e indi. Deney bütçesi ön için ±%11 ve 9°, sırt için ±%6 ve 6°. Değerler kullanıcı ayarıdır. İşaretler ilk açınımı ölçer. Sonraki kalıp düzenlemeleri ve fiziksel uyum için yeni ölçüm gerekir.
+
+**İlk açık iş** · Ayrık öz temasın hızlı katlarda kenar geçişlerini kaçırabildiği durumları sürekli çarpışma deneyiyle sınamak. Tek periyodu saran bölgeler bölünmeli. [Dokunma](tests/touch.py) Chromium benzetimi. Apple cihazı ve dikim provası açık.
 
 ```sh
-# Önce aşağıdaki ./setup-export ve ./launch adımları. Tekrar sınamaları için
+# Atölye sunucusundan bağımsız, kurulum sonrası
+cargo build --offline --locked --release
+.venv/bin/python tests/wander.py examples/wander-front.json examples/wander-back.json
+.venv/bin/python production.py examples/wander-front.json yeniden.zip
+# İsteğe bağlı karşılaştırma
+uv pip install --python .venv/bin/python --only-binary=:all: --no-deps scipy==1.18.1 libigl==2.6.3
+.venv/bin/python tests/wander.py --igl examples/wander-front.json examples/wander-back.json
+.venv/bin/python tests/wander.py --bench tailor-1 lscm
+# Tarayıcı sınamaları için her seferinde yeni çıktı adı seç
 uv pip install --python .venv/bin/python -r requirements-test.txt
 .venv/bin/python -m playwright install chromium
 .venv/bin/python tests/atelier.py on-kontrol --form --video
+.venv/bin/python tests/atelier.py sirt-kontrol --form --alt --igl --video
 .venv/bin/python tests/atelier.py acilar --views
-uv pip install --python .venv/bin/python --only-binary=:all: --no-deps scipy==1.18.1 libigl==2.6.3
-.venv/bin/python tests/atelier.py sirt-kontrol --form --alt --igl
-.venv/bin/python tests/wander.py --igl on-kontrol/*.lilipli.json sirt-kontrol/*.lilipli.json
 ```
 
 ## Önceki serbest atölye

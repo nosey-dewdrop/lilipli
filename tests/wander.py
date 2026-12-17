@@ -148,6 +148,30 @@ def layers():
     assert abs(off - 0.4) < 1e-8 and on >= 1.9999
 
 
+def folded_sheet():
+    # Single U fold made from one connected mesh, two free edges overlap 0.4 mm apart.
+    x = [0, 10, 20, 30, 30, 20, 10, 0]
+    v = [[a, y, 0.4 * int(i >= 4)] for i, a in enumerate(x) for y in (0, 10, 20)]
+    faces = []
+    for i in range(len(x) - 1):
+        for j in [0, 1]:
+            k = i * 3 + j
+            faces.extend([[k, k + 3, k + 4], [k, k + 4, k + 1]])
+    edges = {tuple(sorted([f[k], f[k - 1]])) for f in faces for k in range(3)}
+    m = dict(
+        nodes=[[*p, *p, int(k >= 12), 0.99] for k, p in enumerate(v)],
+        parts=[dict(offset=0, faces=faces)],
+        body=dict(vertices=[], faces=[]),
+        links=[[i, j, math.dist(v[i], v[j]), 0.8] for i, j in sorted(edges)],
+    )
+    gaps = []
+    for s in (False, True):
+        r = step(m, s, 1)
+        gaps.append(r[-3:, 2])
+    print("fold free edge z, contact off/on mm", *gaps)
+    assert np.allclose(gaps[0], 0.4) and np.allclose(gaps[1], 2, atol=0.025)
+
+
 def known():
     uv = np.array([[0, 0], [120, 0], [120, 80], [0, 80]], float)
     xyz = np.column_stack([uv[:, 0] * 0.6, uv[:, 1], uv[:, 0] * 0.8])
@@ -211,6 +235,34 @@ def region_test():
         [136.241, 327.273],
         [6.299, 334.545],
     ]
+    if "--bench" in sys.argv:
+        # Run in separate processes to avoid sharing import cost and peak RSS.
+        from statistics import median
+        import resource
+
+        i = sys.argv.index("--bench")
+        shape, method = sys.argv[i + 1 : i + 3]
+        f.form(1, shape)
+        d = dict(w.empty(), avatar=1, form=shape, regions=[dict(id="zone", points=outline)])
+        op = dict(
+            kind="flatten", ids=["zone"], limit=30, shear=20, offset=8, ease=0, auto=True, method=method
+        )
+        times = []
+        for _ in range(12):
+            start = time.perf_counter()
+            result = w.operate(d, op)
+            times.append((time.perf_counter() - start) * 1000)
+            assert result["mesh"]["nodes"] and len(result["design"]["panels"]) == 1
+        divisor = 1024**2 if sys.platform == "darwin" else 1024
+        print(
+            shape,
+            method,
+            "first and median warm ms, peak MiB",
+            round(times[0], 2),
+            round(median(times[1:]), 2),
+            round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor, 2),
+        )
+        return
     for shape in [f.VERSION, f.MEASURED]:
         compare(outline, shape)
     d = dict(w.empty(), avatar=1, form=f.VERSION, regions=[dict(id="zone", points=outline)])
@@ -234,8 +286,12 @@ def region_test():
 
 
 if __name__ == "__main__":
+    if "--bench" in sys.argv:
+        region_test()
+        sys.exit(0)
     known()
     layers()
+    folded_sheet()
     region_test()
     for path in sys.argv[1:]:
         if not path.startswith("--"):

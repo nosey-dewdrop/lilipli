@@ -290,6 +290,45 @@ try{
     record('PASS reverse pattern pick, pen pressure and tablet/phone viewport widths')
     record('PASS grade, fabric, stripe, stroke, undo, redo, favorites, export, restart, remesh, import')
   }
+  if(process.env.REFERENCE){
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1360,height:1040,deviceScaleFactor:1,mobile:false})
+    async function scrollToElement(selector){
+      await evaluate('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center"})')
+      await wait(100)
+    }
+    await scrollToElement('summary');await click('summary')
+    await scrollToElement('#empty');await click('#empty')
+    await until('document.querySelector("#state").textContent==="Boş sahne"')
+    await click('#create')
+    await until('document.querySelector("#state").textContent.startsWith("Sürüm")')
+    const afterBlank=fs.readdirSync(data).filter(x=>/^v[0-9]+[.]json$/.test(x)).length
+    assert.equal(read(afterBlank).parent,null)
+    assert.deepEqual(read(afterBlank).lines,[])
+    const {root:page}=await cdp('DOM.getDocument')
+    const {nodeId}=await cdp('DOM.querySelector',{nodeId:page.nodeId,selector:'#picture'})
+    await cdp('DOM.setFileInputFiles',{nodeId,files:[resolve(process.env.REFERENCE)]})
+    await until('!document.querySelector("#photo").hidden')
+    await scrollToElement('#detect')
+    await click('#detect')
+    await until('document.querySelector("#photo").getContext("2d").getImageData(0,0,471,470).data.some((x,i,a)=>i%4===0&&x===224&&a[i+1]===87&&a[i+2]===34)')
+    assert(await evaluate('document.querySelector("#useRef").disabled'))
+    await evaluate('document.querySelector("#mode").value="ruler"')
+    await scrollToElement('#photo')
+    const [x,y]=await evaluate('(()=>{let r=document.querySelector("#photo").getBoundingClientRect();return [r.x,r.y]})()')
+    for(const dy of [42,463]){
+      await mouse('mousePressed',x+230,y+dy,1)
+      await mouse('mouseReleased',x+230,y+dy)
+    }
+    await click('#rulerCm')
+    await cdp('Input.insertText',{text:'49'})
+    await until('!document.querySelector("#useRef").disabled')
+    await shot('reference')
+    await click('#useRef')
+    await visible(50,afterBlank+1)
+    assert.equal(read(afterBlank+1).parent,null)
+    assert(!('rgb' in read(afterBlank+1)))
+    record('PASS blank, reference calibration and independent new design')
+  }
   assert.deepEqual(errors,[])
   await stop()
   if(process.env.SOCIAL==='1'){

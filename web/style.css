@@ -73,3 +73,8 @@ dl{padding:9px 0;margin:10px 0;gap:5px}
 #pattern polyline.seam{stroke:#102f33;stroke-dasharray:18 9}
 .tools{flex-wrap:wrap}
 .tools button{width:auto;flex:1;padding-inline:3px}
+#newDesign{margin-top:16px;background:white;padding:14px;border:1px solid var(--line);border-radius:12px}
+#newDesign summary{color:var(--green);cursor:pointer}
+#photo{position:static;width:auto;max-width:100%;height:auto;margin:14px auto;cursor:crosshair}
+#newDesign p{margin:8px 0}
+#rulerCm{width:88px}

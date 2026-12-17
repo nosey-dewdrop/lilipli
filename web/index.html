@@ -39,6 +39,20 @@
 <button id="load">Tasarım aç</button><input id="upload" type="file" accept=".json" hidden>
 <button id="star">Favorilere ekle</button><input id="search" placeholder="Favorilerde ara" aria-label="Favorilerde ara"><span id="matches"></span>
 </div>
+<details id="newDesign"><summary>Yeni tasarım · boş sahne veya fotoğraf</summary>
+<p>Boş sahnede ölçülerini seç, sonra etek kalıbını ekle. Önceki sürümler saklanır.</p>
+<div class="files"><button id="empty">Boş sahne</button><button id="create">Ölçülerden etek ekle</button></div>
+<p>İsteğe bağlı referans. Yalnızca “Sınırı bul” dediğinde küçültülmüş görüntü bu atölyeye gider. Fotoğraf kaydedilmez.</p>
+<div class="files">
+<input id="picture" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Fotoğraf">
+<select id="kind" aria-label="Referans türü"><option value="flat">Düz serilmiş</option><option value="worn">Üzerinde</option><option value="paper">Kâğıt kalıp</option></select>
+<select id="method" aria-label="Yöntem"><option value="contrast">Renk farkı</option><option value="model">U²-NetP</option><option value="hybrid">Karma</option></select>
+<button id="detect">Sınırı bul</button></div>
+<div class="files">
+<select id="mode" aria-label="İşaretleme"><option value="box">Sınırın iki köşesi</option><option value="ruler">Ölçeğin iki ucu</option></select>
+<label>Bilinen uzunluk (cm) <input type="number" id="rulerCm" min=".1" step=".1"></label>
+<button id="useRef" disabled>Boyu yeni eteğe uygula</button></div>
+<canvas hidden id="photo" aria-label="Referans ölçümü"></canvas><p id="refStatus" role="status"></p></details>
 <section id="social" hidden>
 <h2>Keşfet · Yerel deneme <span id="profile"></span></h2>
 <div class="files">

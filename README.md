@@ -171,3 +171,23 @@ Aynı klonda iki terminalde ayrı ayrı çalıştır.
 WITH_CUT=1 python3 tests/network_flow.py
 EXTENDED=1 SOCIAL=1 tests/run ../lilipli-kesim-01
 ```
+
+## Boş sahne ve isteğe bağlı referans
+
+**Yeni tasarım** içinden **Boş sahne** ve **Ölçülerden etek ekle** ile çizgisiz, bağımsız bir sürüm oluştur. Dosya, kopya ve ölçü girişleri fotoğrafsız çalışır.
+
+Düz serili etekte kemer altı ile etek ucunu çevreleyen dikdörtgeni iki tıklamayla seç. **Ölçeğin iki ucu** ile aynı düzlemdeki cetvelin iki noktasını işaretle ve bilinen uzunluğu gir. **Boyu yeni eteğe uygula** yalnız seçili yüksekliği en yakın tam cm’ye yuvarlar. Beden ve kumaş ayarlarını sen seçersin. Arka parça simetrik kabul edilir. Giyilmiş giysiden cm üretilmez. Kâğıt seçimi yalnız ölçüm içindir. Perspektif düzeltmesi ve fotoğraftaki giysinin bütün parçalarını çıkarma yoktur.
+
+**Sınırı bul** ile en fazla 640 px RGB görüntü yerel sunucuya gönderilir. Özgün dosya, konum bilgisi ve görüntü kayda eklenmez. Sınır önerisini iki köşeye tıklayarak değiştirebilirsin. Renk farkı ve CLI için `./setup-export` gerekir. CLI ölçeği piksel ve cm sırasındadır.
+
+```sh
+.venv/bin/python tests/reference_flow.py
+.venv/bin/python reference.py giysi.jpg --kind flat --scale 421 49
+```
+
+[referans modülü](reference.py) renk farkı ve Otsu eşiği ile çalışabilir. İsteğe bağlı U²-NetP yolu [rembg oturumunun](https://github.com/danielgatis/rembg/blob/7909db1d21ee9e4955f7607eade3f9ee7578b1b6/rembg/sessions/u2netp.py) giriş normalizasyonu ve maske yöntemini uyarlar. [MIT bildirimi](licenses/rembg.txt) korunur. [ONNX Runtime](https://pypi.org/project/onnxruntime/1.23.2/) CPU üzerinde kullanılır. [Harici ağırlık](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx) ve eğitim verisi dağıtılmaz. Kullanma hakkına sahip olduğun yerel dosyayı `LILIPLI_U2NETP` ile göster. Beklenen SHA-256 `reference.py` içindedir.
+
+```sh
+uv pip install --python .venv/bin/python --require-hashes -r requirements-vision.txt
+LILIPLI_U2NETP="$PWD/u2netp.onnx" .venv/bin/python tests/reference_flow.py
+```

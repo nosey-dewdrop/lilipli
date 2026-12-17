@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
 DATA = Path(os.environ.get('LILIPLI_HOME', ROOT/'.lilipli')).resolve()
 LOCK = threading.Lock()
-STATIC = {'/': 'web/index.html', '/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
+STATIC = {'/reference.js':'web/reference.js','/': 'web/index.html', '/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
 
 def fingerprint():
     digest = hashlib.sha256()
@@ -137,6 +137,8 @@ def request(route,body):
             if not nums:
                 return save(compute(65),None)
             return read(body.get('version') or nums[-1])
+        if route=='/new':
+            return save(compute(**validate_recipe(body['recipe'])),None)
         if route=='/import':
             return restore(body['packet'])
         if route in ('/publish','/discover','/preview','/follow','/collect','/remix','/download'):
@@ -213,6 +215,21 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 2097152:
                 raise ValueError('İstek boyutu geçersiz.')
             body=json.loads(self.rfile.read(size))
+            if self.path=='/reference':
+                import base64
+                try:
+                    from PIL import Image
+                    from reference import analyze
+                    w,h=body['width'],body['height']
+                    if not all(type(v)==int and 8<=v<=640 for v in (w,h)):
+                        raise ValueError('Görüntü boyutu geçersiz.')
+                    rgb=base64.b64decode(body['rgb'],validate=True)
+                    if len(rgb)!=w*h*3:raise ValueError('Piksel sayısı uyuşmuyor.')
+                    frame=Image.frombytes('RGB',(w,h),rgb)
+                    result=analyze(frame,body['kind'],body['method'],model=os.getenv('LILIPLI_U2NETP'))
+                except ImportError:
+                    raise ValueError('Renk farkı için ./setup-export, model için ONNX Runtime gerekir.')
+                return self.send(200,json.dumps(result).encode())
             if self.path=='/estimate':
                 r=validate_recipe(body)
                 y=predict(r['body'],r['fabric'],r['cm'])

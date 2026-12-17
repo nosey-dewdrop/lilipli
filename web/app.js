@@ -1,8 +1,10 @@
+import {reference} from './reference.js'
 import {sample,locate,fromPattern} from './surface.js'
 import {viewport} from './view.js'
 const $=id=>document.getElementById(id)
 const view=viewport(document.querySelector('canvas'),mark,trace)
 const input=$('length'), select=$('versions')
+let empty=false
 let current, baseline, ticket=0, url
 $('reset').onclick=view.reset
 
@@ -123,7 +125,7 @@ $('cut').onclick=()=>{
 }
 function controls(busy){
   input.disabled=busy||!baseline
-  $('solve').disabled=busy||!baseline
+  $('solve').disabled=busy||!baseline||empty
   $('save').disabled=busy||!current||(!current.token&&!dirty)||current.cm!==input.valueAsNumber
   for(const k of ['body','fabric','print'])$(k).disabled=busy||!baseline
   for(const k of ['file','export','scene','star','publish'])$(k).disabled=busy||dirty||!current?.version
@@ -135,6 +137,7 @@ function controls(busy){
   $('centre').disabled=!!current?.cuts
   if(current?.cuts)$('centre').checked=false
   $('load').disabled=busy
+  $('create').disabled=$('empty').disabled=busy
   if(busy){select.hidden=true;$('open').setAttribute('aria-expanded',false)}
   $('open').disabled=busy
 }
@@ -172,6 +175,7 @@ async function request(path,body){
     }
     $('credit').textContent=d.credit?'Kaynak @'+d.credit.author+' · v'+d.credit.version:''
     if((body.cm && d.cm!==body.cm)||(body.version && d.version!==body.version))throw Error('Sürüm uyuşmazlığı.')
+    empty=false
     dirty=false
     if(d.version){history=[];future=[]}
     set(settings(d))
@@ -229,7 +233,8 @@ document.querySelector('form').onsubmit=e=>{
     message('40 ile 75 arasında tam santimetre girin.',true)
     return
   }
-  solve()
+  if(empty)create(cm)
+  else solve()
 }
 function solve(){
   return request('/solve',{cm:input.valueAsNumber,parent:baseline.version,recipe:recipe()})
@@ -345,7 +350,7 @@ async function discover(){
       }
       if(p.remix&&p.visibility==='public'){
         action('Kopyamı aç','remix',async()=>{
-          if($('solve').disabled)return
+          if($('open').disabled)return
           await request('/remix',{id:p.id})
           $('state').scrollIntoView({block:'center'})
         })
@@ -367,3 +372,21 @@ $('publish').onclick=async()=>{
   }catch(e){notice(e.message)}
 }
 $('refresh').onclick=$('filter').onchange=()=>{notice('');discover()}
+
+function create(cm){
+  if($('create').disabled)return
+  const r={...recipe(),cm,lines:[]}
+  request('/new',{recipe:r}).then(()=>$('state').scrollIntoView({block:'center'}))
+}
+$('empty').onclick=()=>{
+  ++ticket
+  clear()
+  lines=[];history=[];future=[];dirty=false
+  empty=true
+  $('state').textContent='Boş sahne'
+  controls(false)
+  $('solve').disabled=true
+  message('Ölçülerden etek ekle ile yeni bir tasarım başlat.')
+}
+$('create').onclick=()=>create(input.valueAsNumber)
+reference(create)

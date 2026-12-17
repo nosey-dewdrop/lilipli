@@ -2,6 +2,10 @@
 
 ## Serbest atölye
 
+[Kesintisiz kayıt · 1 dk 16 sn](examples/atelier-v2.mp4) · [Düzenlenebilir v2](examples/atelier-v2.json) · [Aynı sürümün kalıp paketi](examples/atelier-v2.zip) · [Ölçülü SVG](examples/atelier-v2.svg)
+
+[![Kavis · üç parçanın ölçülü kalıbı](examples/atelier-v2.svg)](examples/atelier-v2.svg)
+
 Ürün ölçütü, kategori seçmeden boş başlayıp kumaşı masada veya mankende kurmak, değiştirilen sürümü izinli bir kopyada açmak ve **aynı sürümün ölçülü dikiş kalıbını** alabilmek. Sayısal kontrol fiziksel prova yerine geçmez.
 
 [Serbest atölyeyi aç](http://127.0.0.1:8765/) · [Eski etek akışı](http://127.0.0.1:8765/skirt)
@@ -17,7 +21,11 @@
 
 [Belge ve açınım](workshop.py) · [Rust çözücüsü](src/cloth.rs) · [WebGL görünümü](web/space.js) · [Üretim](production.py) · [Tarayıcı sınaması](tests/atelier.py). Görüntüleyici [Three.js 0.180.0](https://www.npmjs.com/package/three/v/0.180.0) dağıtımının iki değiştirilmemiş modülünü içerir. [MIT bildirimi](licenses/three.txt). Açınım ve kalıp hesabı bağımsızdır.
 
-İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birleştirilmiş çalışmada üç dikiş, diğerinde söküm sonrası iki dikiş ve bir pens sınanır. **Aç · JSON / ZIP** ile aynı sürümün ZIP dosyasını seç. Uygulama kayıt özetini ve vektörleri karşılaştırıp gerçek SVG dikiş çizgisi üzerinde kenarı ölçer. Başka sürümün paketi reddedilir. Sıradaki doğrulama temiz bir kopyada kesintisiz kayıt.
+İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birleştirilmiş çalışmada üç dikiş, diğerinde söküm sonrası iki dikiş ve bir pens sınanır. **Aç · JSON / ZIP** ile aynı sürümün ZIP dosyasını seç. Uygulama kayıt özetini ve vektörleri karşılaştırıp gerçek SVG dikiş çizgisi üzerinde kenarı ölçer. Başka sürümün paketi reddedilir. Kaydı üreten [88de4d7](https://github.com/nosey-dewdrop/lilipli/commit/88de4d78d24861bee4026b4bc35efa40bb842e81) temiz kurulumda sınandı. 1.899 karelik tarayıcı kaydında Playwright görünür kontrolleri kullanır. Aynı sekmede yerel uygulama süreçleri kapanır ve yeniden başlar. İlk sürüm boş, kaynak Ada v2 ve kopya Deniz v2. ZIP ve JSON ortak kayıt özeti `e5c62453fea5` ile başlar.
+
+İndirdiğin örneği denemek için önce **Aç · JSON / ZIP** ile JSON’u aç. Aynı düğmeyle ZIP’i seç. **Yüzey 2 → Kenar 1** ölçüsünü kontrol et. İkinci deneme [pensli belge](examples/atelier-dart.json) ve [kalıbını](examples/atelier-dart.zip) içerir. SVG koordinatlarında iki denemenin en büyük farkı 0,000070 mm altında kaldı. Dört ondalık basamaktan gelen yuvarlama için sınır 0,0001 mm. Kenar girişinde eğri örneklemesi için 0,1 mm, sayfa ve PDF çizgi koordinatlarında 0,001 mm kullanıldı. Ölçüler dosya geometrisine aittir.
+
+İlk açık iş, dönel manken dışındaki çift eğrilikli vücut yüzeyleri için çözgü ve atkı bozulmasını yerel olarak ölçen açınımı sınamak. Kumaşın kendiyle çarpışması ve fiziksel prova doğrulanmadı. 390 × 844 ve 1024 × 768 dokunma kontrolleri Chromium benzetiminde çalıştı. Gerçek Apple cihazları, kalem ve çevrimiçi hesaplar sınanmadı.
 
 Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşim, iğne ve malzeme değerlerinden yeniden başlar. İlk açınımda dönel mankenin meridyen uzunluğu korunur. Atkıdaki en kötü bağıl hata %8’i aşarsa uygulama yüksekliği işaretler ve bölmeyi önerir. Bu deneysel tasarım eşiği bir kumaş standardı değildir. Düz kenar için pens eni ve boyu mm olarak girilebilir. [Sayısal sınama](tests/assembly.py) 12 Rust adımında 40 mm açıklığın dikiliyken 0 mm, sökülüyken 50,53 mm olduğunu ve kesilen kenarın iki komşudaki dikiş aralıklarını kontrol eder.
 

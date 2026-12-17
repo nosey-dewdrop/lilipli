@@ -76,6 +76,9 @@ def verify(blob, packet):
             assert len(actual) == len(p["sew"])
             assert max(math.dist((x + dx, y + dy), a) for (x, y), a in zip(actual, p["sew"])) < 1e-6
             group = svg.find("./{*}g[@id='" + pid + "']")
+            assert len(p["labels"]) == len({(round(x, 5), round(y, 5)) for x, y in p["marks"]})
+            assert len(group.findall("./{*}line[@data-role='arrow']")) == 2
+            assert len(group.findall("./{*}line[@data-role='notch']")) == len(p["labels"])
             for layer in ["cut", "sew", "grain"]:
                 tag = group.find("./{*}polyline[@data-role='" + layer + "']")
                 pts = [tuple(map(float, v.split(","))) for v in tag.attrib["points"].split()]

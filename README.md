@@ -25,6 +25,7 @@ Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşi
 
 ```sh
 uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python -m playwright install ffmpeg
 # Chromium kurulu değilse
 .venv/bin/python -m playwright install chromium --only-shell
 cargo build --release --locked --offline
@@ -37,6 +38,8 @@ cargo build --release --locked --offline
 Dört komşu manken alanında üç dikiş ve üst üste gelmeyen masa konumları sınandı. Katlı kumaşta stil çizgisi üçgenin malzeme koordinatlarından kesime gider. Eğri kesilince kontrol üçgenine göre saklanan örnekler, dikiş aralıklarının yeniden örneklemeden kaymasını önler.
 
 Davranış referansları [3D Pen](https://support.clo3d.com/hc/en-us/articles/115008920368-Create-3D-Pen), [Flatten](https://support.clo3d.com/hc/en-us/articles/115008890627-Flatten) ve [Edit 3D Garment](https://support.clo3d.com/hc/en-us/articles/900006940243-Edit-3D-Garment). [FashionCraft boş belge sınaması](https://github.com/opopina/fashioncraft/blob/6742fd25af68dc2ef1e5a7307729f13c4b6e6871/tests/empty_project.rs), [dikiş akışı](https://github.com/opopina/fashioncraft/blob/6742fd25af68dc2ef1e5a7307729f13c4b6e6871/docs/authoring.md) ve [kumaş yönüne duyarlı açınım](https://github.com/CorentinDumery/garment-flattening) karşılaştırma için incelendi. Bu üç projeden kod veya varlık dağıtılmıyor.
+
+Baskıda düz çizgi kesimi, kesikli çizgi dikişi, ok iplik yönünü gösterir. D numaraları eşleşir. `>` aralık başlangıcı, `|` bitiş, `~` yedirme, P pens ve KAT kumaş katıdır. Aynı noktadaki dikişler tek etikette birleştirilir. Baskıyı gerçek boyutta al ve dikmeden önce 100 mm cetveli ölç.
 
 ## Önceki etek örneği
 

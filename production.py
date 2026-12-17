@@ -79,6 +79,34 @@ def caption(p):
     if 'name' not in p:return p['id']
     return f"{p['name']} ×{p['count']} / {p['allowance']:g} mm"
 
+def annotate(piece):
+    """Deduplicate shared endpoints without removing their identities from the seam map."""
+    groups={}
+    for (x,y),label in zip(piece['marks'],piece['tags']):
+        groups.setdefault((round(x,5),round(y,5)),[]).append(label)
+    cut=LineString(piece['cut'])
+    left,top,right,bottom=cut.bounds
+    labels=[]
+    symbols=[]
+    for (x,y),tags in groups.items():
+        text=' / '.join(dict.fromkeys(tags))
+        # Keep grouped tags in the panel's own allocation, away from its neighbours.
+        tx=x+3 if x<(left+right)/2 else x-3-1.9*len(text)
+        ty=y+6 if y<top+13 else y-3
+        labels.append([max(left+1,tx),min(bottom-1,ty),text])
+        end=cut.interpolate(cut.project(Point(x,y)))
+        distance=math.dist((x,y),(end.x,end.y))
+        if distance>.01 and 'KAT' not in tags:
+            k=min(3,distance*.6)/distance
+            symbols.append(['notch',end.x,end.y,end.x+(x-end.x)*k,end.y+(y-end.y)*k])
+    (x,y),(u,v)=piece['grain']
+    norm=math.dist((x,y),(u,v))
+    if norm>0:
+        k=min(4,norm/4)/norm
+        for sign in (-1,1):
+            symbols.append(['arrow',u,v,u+k*(x-u+sign*(y-v)/2),v+k*(y-v-sign*(x-u)/2)])
+    piece.update(labels=labels,symbols=symbols)
+
 def layout(doc, allowance=10, width=1500, centre=False):
     studio=doc.get('schema')==2
     if studio:
@@ -139,6 +167,7 @@ def layout(doc, allowance=10, width=1500, centre=False):
             pieces[-1].update(p['info'])
             if p['legs']:pieces[-1]['darts']=[list(moved(LineString(t)).coords) for t in p['legs']]
             pieces[-1]['grain']=grainline(sew,p['info']['grain_deg'])
+            annotate(pieces[-1])
     if not pieces:
         raise ValueError('No pieces')
     return dict(unit='mm',version=doc.get('version'),checksum=doc.get('checksum'),
@@ -162,8 +191,10 @@ def svg(plan):
             lines.append(f'<polyline data-role="dart" stroke="#984b28" stroke-dasharray="2 1" points="{coords}"/>')
         for x,y in p['marks']:
             lines.append(f'<circle cx="{x}" cy="{y}" r="1.5" stroke="black"/>')
-        for (x,y),tag in zip(p['marks'],p.get('tags',[])):
-            lines.append(f'<text x="{x+2}" y="{y-2}" fill="#542" font-size="3">{escape(tag)}</text>')
+        for kind,x,y,u,v in p.get('symbols',[]):
+            lines.append(f'<line data-role="{kind}" x1="{x}" y1="{y}" x2="{u}" y2="{v}" stroke="#342e29"/>')
+        for x,y,tag in p.get('labels',[]):
+            lines.append(f'<text x="{x}" y="{y}" fill="#542" font-size="3">{escape(tag)}</text>')
         x,y=p['grain'][0]
         lines.append(f'<text x="{x+4}" y="{y+5}" font-size="5" fill="#222">{escape(caption(p))}</text></g>')
     return '\n'.join(lines+['</svg>'])
@@ -187,8 +218,11 @@ def dxf(plan):
             doc.layers.add(name)
             for leg in p['darts']:m.add_lwpolyline([(x,-y) for x,y in leg],dxfattribs={'layer':name})
         if 'tags' in p:
-            for (x,y),tag in zip(p['marks'],p['tags']):
-                m.add_text(tag,height=3).set_placement((x+2,2-y))
+            for kind,x,y,u,v in p['symbols']:
+                layer=p['id']+('_marks' if kind=='notch' else '_grain')
+                m.add_line((x,-y),(u,-v),dxfattribs={'layer':layer})
+            for x,y,tag in p['labels']:
+                m.add_text(tag,height=3).set_placement((x,-y))
             x,y=p['grain'][0]
             m.add_text(caption(p),height=4).set_placement((x+3,-y))
     if plan['allowance'] is None:
@@ -241,12 +275,13 @@ def pdf(plan,paper):
                     canvas.line(u,v,a,b)
                     canvas.setDash([])
                 for x,y in p['marks']:canvas.circle(x,y,1.5)
+                for _,x,y,u,v in p.get('symbols',[]):canvas.line(x,y,u,v)
                 canvas.saveState()
                 canvas.scale(1,-1)
                 x,y=p['grain'][0]
                 canvas.drawString(x+4,-y-5,caption(p).translate(str.maketrans('İıŞşĞğ','IiSsGg')))
-                for (mx,my),tag in zip(p['marks'],p.get('tags',[])):
-                    canvas.drawString(mx+2,2-my,tag)
+                for mx,my,tag in p.get('labels',[]):
+                    canvas.drawString(mx,-my,tag)
                 canvas.restoreState()
             canvas.restoreState()
             canvas.showPage()

@@ -2,6 +2,7 @@
 // Units are metres. Positive Y is up, the front of the form faces positive Z.
 mod bridge;
 pub mod cloth;
+pub mod contact;
 mod form;
 pub mod matching;
 mod pattern;

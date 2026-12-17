@@ -3,6 +3,7 @@ Coordinates grow down on the table and mannequin. Camera state never enters draf
 """
 
 import math
+import dressform as tailor
 import re
 import uuid
 from copy import deepcopy
@@ -66,7 +67,12 @@ def edge_path(e, b):
     a = vec(e["a"])
     vec(b)
     if not e.get("c"):
-        return [a, b]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        return [
+            a,
+            *[vec([a[0] + u * dx - v * dy, a[1] + u * dy + v * dx]) for u, v in e.get("knots", [])],
+            b,
+        ]
     c = vec(e["c"])
     if e.get("weights"):
         require(len(e["weights"]) <= 1024, "Eğri örnek sayısı geçersiz.")
@@ -136,6 +142,10 @@ def validate(d):
         require(type(seq) == list and len(seq) <= 1024, "Çizgi çok uzun.")
         for q in seq:
             vec(q)
+    require(d.get("form") in (None, tailor.VERSION), "Manken sürümü geçersiz.")
+    if d.get("form"):
+        for q in d.get("pen", []):
+            tailor.anchor(q)
     ids = set()
     for r in d["regions"]:
         require(
@@ -144,6 +154,9 @@ def validate(d):
         ids.add(r["id"])
         for q in r["points"]:
             vec(q)
+        if d.get("form"):
+            for q in r["points"]:
+                tailor.anchor(q)
         require(Polygon(r["points"]).is_valid, "Alan kendini kesiyor.")
     lines = {}
     issues = []
@@ -169,6 +182,8 @@ def validate(d):
             "Pay, yön veya adet geçersiz.",
         )
         vec(p["pose"], 5)
+        if "patch" in p:
+            tailor.validate_patch(p)
         if "chart" in p:
             c = p["chart"]
             vec([c[k] for k in ("dx", "dy", "center", "radius", "offset")], 5)
@@ -268,9 +283,11 @@ def meridian(rows):
     return out
 
 
-def world(p, uv):
+def world(p, uv, mapped=None):
     x, y = uv
-    if "wrap" in p:
+    if "patch" in p:
+        x, y, z = mapped if mapped is not None else tailor.mapping(tailor.table(p), [uv])[0]
+    elif "wrap" in p:
         # A strip or annular sector, described in the material plane.
         ox, oy, radius, span, width, angle, height = vec(p["wrap"], 7)
         if span:
@@ -532,7 +549,7 @@ def retain_curves(parent, child):
     Preserve the exact cut polyline in barycentric coordinates of the new
     control triangle. This avoids resampling drift on adjacent seam intervals.
     """
-    curves = {e["id"]: e for e in parent["edges"] if e.get("c")}
+    curves = {e["id"]: e for e in parent["edges"] if e.get("c") or e.get("knots")}
     if not curves:
         return
     lines = {k: l for k, l in paths(parent).items() if k in curves}
@@ -569,6 +586,16 @@ def retain_curves(parent, child):
             a, b = e["a"], edges[j % len(edges)]["a"]
             base = lines[keys[i]]
             original = curves[keys[i]]
+            if original.get("knots"):
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                den = dx * dx + dy * dy
+                e["knots"] = []
+                for sample in edges[i + 1 : j]:
+                    m, h = [v - w for v, w in zip(sample["a"], a)]
+                    e["knots"].append([(m * dx + h * dy) / den, (h * dx - m * dy) / den])
+                result.append(e)
+                i = j
+                continue
             t, u = [base.project(Point(v), normalized=True) for v in (a, b)]
             # The sampled subarc midpoint gives a stable editing handle.
             path = list(base.coords)
@@ -761,7 +788,11 @@ def mesh(d):
                         [offset + a, offset + b, math.dist(points[a], points[b]), p["stretch"] * 0.01]
                     )
         pins = {min(range(len(points)), key=lambda i: math.dist(q, points[i])) for q in p["pins"]}
-        xyz = [world(p, q) for q in points]
+        if "patch" in p:
+            surface = tailor.mapping(tailor.table(p), points)
+            xyz = [world(p, q, s) for q, s in zip(points, surface)]
+        else:
+            xyz = [world(p, q) for q in points]
         for j, q in enumerate(xyz):
             nodes.append([*q, *q, 0 if j in pins else 170 / p["mass"], 1 - 2.6 / p["mass"]])
         parts.append(
@@ -789,7 +820,8 @@ def mesh(d):
         joins=joins,
         lengths=lengths,
         issues=issues,
-        profile=profile(d["avatar"]) if d["avatar"] else [],
+        profile=profile(d["avatar"]) if d["avatar"] and not d.get("form") else [],
+        body=tailor.form(d["avatar"]) if d.get("form") and d["avatar"] else None,
     )
 
 
@@ -810,11 +842,23 @@ def operate(d, op):
         elif k == "join":
             join(d, op["ids"])
         elif k == "flatten":
-            flatten(d, op["ids"], op["offset"], op["ease"], op["auto"])
+            if d.get("form"):
+                proposal = tailor.prepare(d, op)
+                if proposal:
+                    return dict(design=d, mesh=mesh(d), proposal=proposal)
+            else:
+                flatten(d, op["ids"], op["offset"], op["ease"], op["auto"])
         elif k == "split":
-            bisect_region(d, op["id"])
+            if d.get("form"):
+                tailor.divide(d, op)
+            else:
+                bisect_region(d, op["id"])
         else:
             raise ValueError("Bilinmeyen işlem")
+    if d.get("form"):
+        d["penAnchors"] = [tailor.anchor(q) for q in d.get("pen", [])]
+        for r in d["regions"]:
+            r["anchors"] = [tailor.anchor(q) for q in r["points"]]
     return dict(design=d, mesh=mesh(d))
 
 
@@ -925,6 +969,8 @@ def preview(doc):
     d = doc["design"]
     polys = []
     for p in d["panels"]:
-        coords = [world(p, q)[:2] for line in paths(p).values() for q in list(line.coords)[:-1]]
+        pts = [q for line in paths(p).values() for q in list(line.coords)[:-1]]
+        xyz = tailor.mapping(tailor.table(p), pts) if "patch" in p else [None] * len(pts)
+        coords = [world(p, q, s)[:2] for q, s in zip(pts, xyz)]
         polys.append(dict(points=coords, color=p["color"], print=p["print"]))
     return polys

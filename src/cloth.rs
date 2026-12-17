@@ -160,6 +160,15 @@ mod tests {
 /// Live material-space solver. Rows are x,y,z, previous x,y,z (mm),
 /// inverse relative particle mass and per-step velocity retention.
 pub fn advance(rows: &mut [[f64; 8]], links: &[Link], body: &[[f64; 2]], steps: usize) {
+    simulate(rows, links, body, steps, None);
+}
+pub fn simulate(
+    rows: &mut [[f64; 8]],
+    links: &[Link],
+    body: &[[f64; 2]],
+    steps: usize,
+    contact: Option<&crate::contact::Contacts>,
+) {
     for _ in 0..steps {
         for p in rows.iter_mut().filter(|p| p[6] > 0.) {
             for j in 0..3 {
@@ -221,6 +230,9 @@ pub fn advance(rows: &mut [[f64; 8]], links: &[Link], body: &[[f64; 2]], steps: 
                     }
                     break;
                 }
+            }
+            if let Some(c) = contact {
+                c.project(rows, pass);
             }
         }
     }

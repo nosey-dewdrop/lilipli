@@ -8,6 +8,36 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
 const len = (ls) => ls.slice(1).reduce((s, x, i) => s + dist(ls[i], x), 0)
 const space = new Space($('scene')),
   svg = $('map')
+let proposal = [],
+  previous = null
+function reports() {
+  if (proposal.length) return proposal
+  return D.panels.filter((p) => p.patch && (p.id === pid || p.report.comparison))
+}
+function summary() {
+  const out = $('dev'),
+    ps = reports()
+  out.hidden = !ps.length
+  if (!ps.length) return
+  const comp = ps.find((p) => p.report.comparison)?.report.comparison
+  const signed = (v) => v.map((n, i) => n.toFixed(2) + (i === 2 ? '°' : '%')).join(' / ')
+  const top = ps.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
+  out.classList.toggle('error', !!proposal.length)
+  out.textContent =
+    (proposal.length ? 'Taslak · sınır aşıldı' : 'İlk açınım') +
+    ' · ' +
+    (top.worst + 1) +
+    '. üçgen\nÇözgü / atkı / kayma / alan\n' +
+    signed(top.local) +
+    '\nEn yüksek |sapma|\n' +
+    signed([top.warp, top.weft, top.shear, top.area]) +
+    '\nBolluk +%' +
+    top.ease +
+    (comp ? '\nMavi nokta · önce → sonra\n' + signed(comp.before) + '\n→ ' + signed(comp.after) : '')
+}
+function score(r) {
+  return Math.max(r.warp / r.limit, r.weft / r.limit, r.shear / r.shearLimit)
+}
 let D,
   M,
   doc = {},
@@ -94,8 +124,8 @@ function carry(result, op) {
       if (
         !same(q.pose, old.pose) ||
         !same(
-          q.edges.map((e) => [e.a, e.c]),
-          old.edges.map((e) => [e.a, e.c]),
+          q.edges.map((e) => [e.a, e.c, e.knots]),
+          old.edges.map((e) => [e.a, e.c, e.knots]),
         )
       )
         continue
@@ -115,6 +145,15 @@ function carry(result, op) {
 async function rebuild(d, op = null, history = true) {
   stop()
   const result = await api('build', { design: d, op })
+  proposal = result.proposal || []
+  if (proposal.length) {
+    previous = proposal.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
+    draw()
+    fit()
+    say('Turuncu bölge sınırı aşıyor. Noktayı düzeltin veya bölüp yeniden açın.', true)
+    return
+  }
+  if (op?.kind === 'flatten') previous = null
   if (history) {
     carry(result, op)
     undo.push([D, pid, eid])
@@ -157,6 +196,7 @@ async function edit(fn, op = null) {
 }
 async function load(data) {
   if (!data.design) data = await api('studio', { version: data.version })
+  previous = null
   doc = data
   dirty = !data.version
   undo = []
@@ -167,6 +207,7 @@ async function load(data) {
   mode = data.design.panels.length ? 'edit' : 'poly'
   tool = 'orbit'
   view = [0, 0, 800]
+  space.pitch = 0
   space.angle = 0
   space.zoom = 1
   space.target = 400
@@ -282,8 +323,11 @@ function draw() {
   for (const id of ['file', 'export', 'publish']) $(id).disabled = dirty || !doc.version
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
-  $('avatar').value = D.avatar === 0.88 ? '.88' : String(D.avatar || 0)
-  $('start2').hidden = !!D.panels.length || !!D.draft.length
+  $('quality').hidden = !M.body
+  $('contact').hidden = !M.body
+  summary()
+  $('avatar').value = D.avatar && !D.form ? 'classic' : D.avatar === 0.88 ? '.88' : String(D.avatar || 0)
+  $('start2').hidden = !!proposal.length || !!D.panels.length || !!D.draft.length
   $('start3').hidden = !!D.avatar || !!D.panels.length
   $('props').hidden = !p
   $('pieceTitle').textContent = p ? p.name : 'Çalışma'
@@ -340,7 +384,7 @@ function draw() {
     const r = p.report
     $('metrics').textContent = r
       ? 'İlk açınım % · çözgü ' +
-        r.warp +
+        r.warp.toFixed(2) +
         ' · atkı ' +
         r.weft.toFixed(2) +
         ' · alan ' +
@@ -351,7 +395,7 @@ function draw() {
   }
   pairs()
   table()
-  space.build(D, M, pid, eid, active)
+  space.build(D, M, pid, eid, active, reports())
 }
 function pairs() {
   const partLength = (r) => len(line(r[0], r[1])) * Math.abs(r[2] - r[3])
@@ -442,12 +486,19 @@ click('bendEdge', () =>
     const a = e.a,
       b = next(p, e).a
     delete e.weights
+    delete e.knots
     e.c = mid(a, b)
     e.c[0] += (b[1] - a[1]) * 0.24
     e.c[1] -= (b[0] - a[0]) * 0.24
   }),
 )
-click('straight', () => edit((d, p, e) => delete e.c))
+click('straight', () =>
+  edit((d, p, e) => {
+    delete e.c
+    delete e.knots
+    delete e.weights
+  }),
+)
 for (const id of ['dart', 'removeDart'])
   click(id, () =>
     edit((d, p) => {
@@ -471,6 +522,28 @@ click('add', () =>
     checkFree(d, p, e)
     const b = next(p, e).a,
       t = { id: uid(), a: mid(e.a, b) }
+    if (e.knots) {
+      const pts = line(pid, eid),
+        half = along(pts, 0.5)
+      let k = 1
+      while (k < pts.length - 1 && len(pts.slice(0, k + 1)) < len(pts) / 2) k++
+      t.a = half
+      function knots(seq, a, b) {
+        const x = b[0] - a[0],
+          y = b[1] - a[1],
+          l = x * x + y * y
+        return seq
+          .filter((q) => dist(q, a) > 1e-5 && dist(q, b) > 1e-5)
+          .map((q) => {
+            const u = q[0] - a[0],
+              v = q[1] - a[1]
+            return [(x * u + y * v) / l, (x * v - y * u) / l]
+          })
+      }
+      e.knots = knots(pts.slice(1, k), e.a, half)
+      t.knots = knots(pts.slice(k, -1), half, b)
+      delete e.surface
+    }
     if (e.c) {
       delete e.weights
       t.c = mid(e.c, b)
@@ -494,6 +567,12 @@ function transform(p, fn) {
     e.a = fn(e.a)
     if (e.c) e.c = fn(e.c)
     delete e.surface
+  }
+  if (p.patch) {
+    p.patch.flat = p.patch.flat.map(fn)
+    p.report.marker = fn(p.report.marker)
+    p.report.cell = p.report.cell.map(fn)
+    if (p.report.comparison) p.report.comparison.marker = fn(p.report.comparison.marker)
   }
   p.guides = p.guides.map((l) => l.map(fn))
   p.pins = p.pins.map(fn)
@@ -528,6 +607,8 @@ click('mirror', () =>
   edit((d, p) => {
     const x = p.edges.reduce((a, e) => a + e.a[0], 0) / p.edges.length
     transform(p, ([u, v]) => [2 * x - u, v])
+    for (const e of p.edges) if (e.knots) e.knots = e.knots.map(([a, b]) => [a, -b])
+    if (p.patch) p.patch.faces = p.patch.faces.map(([i, j, k]) => [i, k, j])
     p.grain = -p.grain
   }),
 )
@@ -631,9 +712,22 @@ function table(preview = D) {
     '" pointer-events="none">' +
     t +
     '</text>'
+  function segment(p, e) {
+    const a = e.a,
+      b = next(p, e).a,
+      dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    return (
+      (e.knots || []).map(([m, n]) => 'L' + [a[0] + m * dx - n * dy, a[1] + m * dy + n * dx] + ' ').join('') +
+      (e.c ? 'Q' + e.c : 'L') +
+      ' ' +
+      b +
+      ' '
+    )
+  }
   let handles = ''
   for (const p of preview.panels) {
-    const seg = (e) => (e.c ? 'Q' + e.c : 'L') + ' ' + next(p, e).a + ' '
+    const seg = (e) => segment(p, e)
     out +=
       '<g data-id="' +
       p.id +
@@ -720,10 +814,25 @@ function table(preview = D) {
       '#53665e',
       2,
     ) + label([x + 25 * u, y + 29 * u], '100 mm')
+  out += '<g pointer-events="none">'
+  for (const p of reports()) {
+    const r = p.report
+    if (proposal.length)
+      out +=
+        '<path d="M' +
+        p.edges[0].a +
+        ' ' +
+        p.edges.map((e) => segment(p, e)).join('') +
+        'Z" fill="#eadfce" stroke="#705a4c"/>'
+    const tri = r.cell
+    out += path(tri, '#ce5421', 2) + dot(r.marker, '#ce5421', 8)
+    if (r.comparison) out += dot(r.comparison.marker, '#1671b1', 5)
+  }
+  out += '</g>'
   svg.innerHTML = out
 }
 function fit() {
-  const pts = M.parts.flatMap((p) => p.xy),
+  const pts = M.parts.flatMap((p) => p.xy).concat(proposal.flatMap((p) => p.patch.flat)),
     xs = pts.map((q) => q[0]),
     ys = pts.map((q) => q[1])
   if (pts.length) {
@@ -920,7 +1029,16 @@ svg.onpointercancel = () => {
 $('avatar').onchange = () =>
   locked(async () => {
     await edit((d) => {
-      d.avatar = num('avatar') || null
+      const legacy = $('avatar').value === 'classic'
+      if ((d.regions.length || d.pen?.length) && d.avatar && !!d.form === legacy && $('avatar').value !== '0')
+        throw Error('Önce çizimi tamamlayın.')
+      d.avatar = legacy ? 1 : num('avatar') || null
+      if (d.avatar && !legacy) d.form = 'tailor-1'
+      else {
+        delete d.form
+        delete d.penAnchors
+      }
+      previous = null
       if (!d.avatar) {
         d.regions = []
         delete d.pen
@@ -934,12 +1052,13 @@ function pen(q) {
   return edit((d) => {
     d.pen ??= []
     const ref = d.pen.at(-1)
-    const unwrap = (t) => (ref ? t + Math.round((ref[0] - t) / (2 * Math.PI)) * Math.PI * 2 : t)
+    const period = M.body ? M.body.cols * M.body.step : 2 * Math.PI,
+      unwrap = (t) => (ref ? t + Math.round((ref[0] - t) / period) * period : t)
     q = [unwrap(q[0]), q[1]]
     for (const r of d.regions)
       for (const a of r.points) {
         const b = [unwrap(a[0]), a[1]]
-        if (Math.hypot((q[0] - b[0]) * 165, q[1] - b[1]) < 20) q = b
+        if (space.at(q).distanceTo(space.at(b)) < 20) q = b
       }
     d.pen.push(q)
   })
@@ -952,8 +1071,8 @@ click('arc3', () =>
       b = pts.at(-1),
       v = mid(a, b),
       k = num('arcAmount') / 100
-    v[0] += ((b[1] - a[1]) * k) / 165
-    v[1] -= (b[0] - a[0]) * k * 165
+    v[0] += ((b[1] - a[1]) * k) / (M.body ? 1 : 165)
+    v[1] -= (b[0] - a[0]) * k * (M.body ? 1 : 165)
     pts.splice(pts.length - 1, 0, ...[0.25, 0.5, 0.75].map((t) => mid(mid(a, v, t), mid(v, b, t), t)))
   }),
 )
@@ -976,12 +1095,21 @@ click('flatten', async () => {
     auto: $('auto').checked,
     offset: num('offset'),
     ease: num('ease'),
+    grain: num('fiber'),
+    limit: num('limit'),
+    shear: num('shear'),
+    previous,
   })
   fit()
 })
 click('split', () => {
   if (!active.size) throw Error('Bölmek için bir alan seçin.')
-  return rebuild(D, { kind: 'split', id: [...active][0] })
+  return rebuild(D, {
+    kind: 'split',
+    id: active.has(previous?.region) ? previous.region : [...active][0],
+    angle: num('direction'),
+    position: num('position'),
+  })
 })
 click('removeRegion', () => edit((d) => (d.regions = d.regions.filter((r) => !active.has(r.id)))))
 click('guide', () =>
@@ -1013,14 +1141,27 @@ async function simulate() {
   let steps = 0
   try {
     while (token === epoch) {
+      const body = M.body
+      const faces = body ? M.parts.flatMap((p) => p.faces.map((f) => f.map((i) => i + p.offset))) : []
+      const contact = body
+        ? [
+            body.vertices.length,
+            body.faces.length,
+            faces.length,
+            Number($('self').checked),
+            ...body.vertices.flat(),
+            ...body.faces.flat(),
+            ...faces.flat(),
+          ]
+        : M.profile.flat()
       const data = new Float64Array([
         M.nodes.length,
         M.links.length,
-        M.profile.length,
+        body ? 65 : M.profile.length,
         8,
         ...M.nodes.flat(),
         ...M.links.flat(),
-        ...M.profile.flat(),
+        ...contact,
       ])
       const r = await fetch('/step', {
         method: 'POST',
@@ -1092,7 +1233,21 @@ function zoom3(k) {
 }
 click('more', () => zoom3(1.25))
 click('less', () => zoom3(0.8))
+click('shoulder', () => {
+  space.pitch = Math.PI / 3
+  space.target = 140
+  space.zoom = 1.48
+  space.render()
+})
+click('rear', () => {
+  space.pitch = 0
+  space.angle = Math.PI
+  space.target = 400
+  space.zoom = 1
+  space.render()
+})
 click('home', () => {
+  space.pitch = 0
   space.angle = 0
   space.zoom = 1
   space.target = 400
@@ -1106,7 +1261,14 @@ canvas.onwheel = (e) => {
 canvas.onpointerdown = (e) => {
   if (grab || busy) return
   canvas.setPointerCapture(e.pointerId)
-  const start = { x: e.clientX, y: e.clientY, angle: space.angle, target: space.target, tool }
+  const start = {
+    x: e.clientX,
+    y: e.clientY,
+    angle: space.angle,
+    pitch: space.pitch,
+    target: space.target,
+    tool,
+  }
   if (tool === 'orbit') {
     grab = start
     return
@@ -1118,7 +1280,7 @@ canvas.onpointerdown = (e) => {
         found
       for (const r of [...D.regions, { points: D.pen || [] }])
         for (const a of r.points) {
-          const distance = Math.hypot(Math.sin((q[0] - a[0]) / 2) * 330, q[1] - a[1])
+          const distance = space.at(q).distanceTo(space.at(a))
           if (distance < best) {
             best = distance
             found = a
@@ -1178,10 +1340,11 @@ canvas.onpointermove = (e) => {
     if (!q) return
     const d = copy(D),
       [x, y] = grab.found
-    const dt = q[0] - x - Math.round((q[0] - x) / (2 * Math.PI)) * Math.PI * 2
+    const period = M.body ? M.body.cols * M.body.step : 2 * Math.PI,
+      dt = q[0] - x - Math.round((q[0] - x) / period) * period
     for (const r of [...d.regions, { points: d.pen || [] }])
       for (const a of r.points) {
-        if (Math.abs(Math.sin((x - a[0]) / 2)) < 1e-6 && Math.abs(y - a[1]) < 0.001) {
+        if (Math.abs(Math.sin((Math.PI * (x - a[0])) / period)) < 1e-6 && Math.abs(y - a[1]) < 0.001) {
           a[0] += dt
           a[1] = q[1]
         }
@@ -1192,14 +1355,15 @@ canvas.onpointermove = (e) => {
   }
   if (grab.tool === 'orbit') {
     space.angle = grab.angle - dx * 0.009
-    space.target = grab.target - dy * space.scale
+    if (M.body) space.pitch = Math.max(-1.48, Math.min(1.48, grab.pitch + dy * 0.008))
+    else space.target = grab.target - dy * space.scale
     space.render()
     return
   }
   const delta = (grab.delta = [
-    dx * space.scale * Math.cos(space.angle),
-    dy * space.scale,
-    -dx * space.scale * Math.sin(space.angle),
+    space.scale * (dx * Math.cos(space.angle) + dy * Math.sin(space.pitch) * Math.sin(space.angle)),
+    dy * space.scale * Math.cos(space.pitch),
+    space.scale * (-dx * Math.sin(space.angle) + dy * Math.sin(space.pitch) * Math.cos(space.angle)),
   ])
   const move = (v, base) => {
     for (let j = 0; j < 3; j++) v[j + 3] = v[j] = base[j] + delta[j]

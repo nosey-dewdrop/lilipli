@@ -1,6 +1,14 @@
 # Lilipli
 
-## Serbest atölye
+## Wander · yüzey deneyi
+
+Damla’nın kabul ölçütü, boş başlayıp farklı açılardan çizilen alanı aynı gövdede ölçülü kalıba ve simülasyona taşımak. Bu atölye teknik prototip. Ürün akışı, platform, estetik ve aşama kararı açık. Dönel profil yalnız eski kayıtların ve karşılaştırmanın yolu.
+
+**Terzi → Omuz → 3D kalem → Alanı kapat → Kalıba aç**. Çözgü ve atkı için yüzde, kayma için derece sınırını deney öncesi seç. Turuncu noktada aşım varsa yön ve konumla **Böl**, yeniden aç ve mavi noktayı karşılaştır. **Yedir** kararını dikiş başına ver. Kontrol değerleri kumaş sertifikası değildir.
+
+[Kalem](web/space.js) → [üçgen metrikleri](dressform.py) → [belge ve ağ](workshop.py) → [temas](src/contact.rs) → [kalıp](production.py). İlk yerel iki profil ve ZIP deneyi geçti. Sıradaki iş hazır gövdeyle karşılaştırma ve temiz tekrardır.
+
+## Önceki serbest atölye
 
 [Kesintisiz kayıt · 1 dk 16 sn](examples/atelier-v2.mp4) · [Düzenlenebilir v2](examples/atelier-v2.json) · [Aynı sürümün kalıp paketi](examples/atelier-v2.zip) · [Ölçülü SVG](examples/atelier-v2.svg)
 
@@ -27,7 +35,7 @@
 
 GitHub’dan geri indirilen JSON ve ZIP boş profilde yeniden açıldı. K1 kenarı 241 mm’ye değiştirilip yeni sürüme kaydedildi. Yeniden açılan pakette 241,000 mm okundu. [Koşu raporu](reports/lilipli-2026-12-17_15-00-30.txt)
 
-İlk açık iş, dönel manken dışındaki çift eğrilikli vücut yüzeyleri için çözgü ve atkı bozulmasını yerel olarak ölçen açınımı sınamak. Kumaşın kendiyle çarpışması ve fiziksel prova doğrulanmadı. 390 × 844 ve 1024 × 768 dokunma kontrolleri Chromium benzetiminde çalıştı. Gerçek Apple cihazları, kalem ve çevrimiçi hesaplar sınanmadı.
+Bu kayıttaki açık iş, dönel manken dışındaki çift eğrilikli vücut yüzeyleri için çözgü ve atkı bozulmasını yerel olarak ölçen açınımı sınamak. Kumaşın kendiyle çarpışması ve fiziksel prova doğrulanmadı. 390 × 844 ve 1024 × 768 dokunma kontrolleri Chromium benzetiminde çalıştı. Gerçek Apple cihazları, kalem ve çevrimiçi hesaplar sınanmadı.
 
 Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşim, iğne ve malzeme değerlerinden yeniden başlar. İlk açınımda dönel mankenin meridyen uzunluğu korunur. Atkıdaki en kötü bağıl hata %8’i aşarsa uygulama yüksekliği işaretler ve bölmeyi önerir. Bu deneysel tasarım eşiği bir kumaş standardı değildir. Düz kenar için pens eni ve boyu mm olarak girilebilir. [Sayısal sınama](tests/assembly.py) 12 Rust adımında 40 mm açıklığın dikiliyken 0 mm, sökülüyken 50,53 mm olduğunu ve kesilen kenarın iki komşudaki dikiş aralıklarını kontrol eder.
 

@@ -56,9 +56,10 @@ fn step() -> Result<(), &'static str> {
     ];
     if n > 12000
         || m > 90000
-        || h > 64
+        || h > 65
         || !(1..=12).contains(&t)
-        || buf.len() != 4 + 8 * n + 4 * m + 2 * h
+        || buf.len() < 4 + 8 * n + 4 * m
+        || (h < 65 && buf.len() != 4 + 8 * n + 4 * m + 2 * h)
     {
         return Err("size");
     }
@@ -91,11 +92,50 @@ fn step() -> Result<(), &'static str> {
             k: l[3],
         });
     }
-    let body: Vec<[f64; 2]> = buf[4 + n * 8 + 4 * m..]
-        .chunks_exact(2)
-        .map(|a| a.try_into().unwrap())
-        .collect();
-    advance(&mut rows, &links, &body, t);
+    let payload = &buf[4 + n * 8 + 4 * m..];
+    if h == 65 {
+        use lilipli::{
+            cloth::{V, simulate},
+            contact::Contacts,
+        };
+        if payload.len() < 4 || payload[..4].iter().any(|x| *x < 0. || x.fract() != 0.) {
+            return Err("mesh header");
+        }
+        let (nv, nf, nc) = (
+            payload[0] as usize,
+            payload[1] as usize,
+            payload[2] as usize,
+        );
+        if nv > 5000 || nf > 10000 || nc > 26000 || payload.len() != 4 + 3 * (nv + nf + nc) {
+            return Err("mesh size");
+        }
+        let verts: Vec<_> = payload[4..4 + 3 * nv]
+            .chunks_exact(3)
+            .map(|a| V(a[0], a[1], a[2]))
+            .collect();
+        let indices = |data: &[f64], cap: usize| -> Result<Vec<[usize; 3]>, &'static str> {
+            if data
+                .iter()
+                .any(|x| *x < 0. || x.fract() != 0. || *x >= cap as f64)
+            {
+                return Err("face index");
+            }
+            Ok(data
+                .chunks_exact(3)
+                .map(|a| [a[0] as usize, a[1] as usize, a[2] as usize])
+                .collect())
+        };
+        let body = indices(&payload[4 + 3 * nv..4 + 3 * (nv + nf)], nv)?;
+        let cloth = indices(&payload[4 + 3 * (nv + nf)..], n)?;
+        let contact = Contacts::new(&verts, &body, cloth, payload[3] == 1., &links);
+        simulate(&mut rows, &links, &[], t, Some(&contact));
+    } else {
+        let body: Vec<[f64; 2]> = payload
+            .chunks_exact(2)
+            .map(|a| a.try_into().unwrap())
+            .collect();
+        advance(&mut rows, &links, &body, t);
+    }
     if rows.iter().flatten().any(|x| !x.is_finite()) {
         return Err("divergence");
     }

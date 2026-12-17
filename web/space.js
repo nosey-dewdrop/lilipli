@@ -42,6 +42,7 @@ export class Space {
     key.position.set(1, 1, 1)
     this.scene.add(new T.HemisphereLight(0xfffef9, 0xcacac5, 1.55), key, this.content)
     this.angle = 0
+    this.pitch = 0
     this.zoom = 1
     this.target = 400
     this.ray = new T.Raycaster()
@@ -58,12 +59,33 @@ export class Space {
     c.left = -c.right
     c.top = (h * this.scale) / 2
     c.bottom = -c.top
-    c.position.set(2400 * Math.sin(this.angle), -this.target, 2400 * Math.cos(this.angle))
+    const radius = 2400 * Math.cos(this.pitch)
+    c.position.set(
+      radius * Math.sin(this.angle),
+      -this.target + 2400 * Math.sin(this.pitch),
+      radius * Math.cos(this.angle),
+    )
     c.lookAt(0, -this.target, 0)
     c.updateProjectionMatrix()
     this.renderer.render(this.scene, c)
   }
   at(q) {
+    const m = this.m.body
+    if (m) {
+      const x = q[0] / m.step,
+        y = q[1] / m.step,
+        i = Math.floor(x),
+        j = Math.min(m.rows - 2, Math.floor(y))
+      const a = x - i,
+        b = y - j,
+        f = 2 * (j * m.cols + (((i % m.cols) + m.cols) % m.cols))
+      const w = a >= b ? [1 - a, a - b, b] : [1 - b, a, b - a]
+      return m.faces[f + Number(a < b)].reduce(
+        (v, k, h) =>
+          v.addScaledVector(vec(m.vertices[k]), w[h]).addScaledVector(vec(m.normals[k]), w[h] * 1.6),
+        new V(),
+      )
+    }
     const [t, y] = q,
       rows = this.m.profile
     const i = Math.max(
@@ -102,7 +124,31 @@ export class Space {
       if (top) l.renderOrder = 2
       return l
     }
-    if (m.profile.length) {
+    if (m.body) {
+      const geo = new T.BufferGeometry().setFromPoints(m.body.vertices.map(vec))
+      geo.setIndex(m.body.faces.flatMap(([a, b, c]) => [a, c, b]))
+      geo.computeVertexNormals()
+      this.body = add(
+        new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0xc9beae, roughness: 0.88, side: T.DoubleSide })),
+      )
+      const { cols, step, rows } = m.body
+      for (const i of [0, cols / 4, cols / 2, (3 * cols) / 4])
+        stroke(
+          Array.from({ length: rows }, (_, j) => this.at([i * step, j * step])),
+          0xb4a897,
+        )
+      for (const j of [13, 21, 29])
+        stroke(
+          Array.from({ length: cols + 1 }, (_, i) => this.at([i * step, j * step])),
+          0xb4a897,
+        )
+      for (const p of proposal) {
+        const r = p.report
+        stroke(r.surface.map(vec), 0xc45119)
+        ball(vec(r.point), r.failed ? 0xd33a16 : 0xda841d, 9)
+        if (r.comparison) ball(vec(r.comparison.point), 0x1981c0, 7)
+      }
+    } else if (m.profile.length) {
       this.body = add(
         new T.Mesh(
           new T.LatheGeometry(
@@ -126,6 +172,8 @@ export class Space {
             0xdd4014,
           )
       }
+    }
+    if (this.body) {
       for (const region of [...d.regions, { points: d.pen || [] }]) {
         const pts = region.points.slice(),
           color = region.id ? (active.has(region.id) ? 0x106554 : 0x81786f) : 0xc25224
@@ -233,12 +281,26 @@ export class Space {
     )
     if (body) {
       if (!this.body) return
-      const v = this.ray.intersectObject(this.body)[0]?.point
+      const hit = this.ray.intersectObject(this.body)[0],
+        v = hit?.point,
+        m = this.m.body
+      if (m && hit) {
+        const f = hit.faceIndex,
+          k = Math.floor(f / 2),
+          i = k % m.cols,
+          j = Math.floor(k / m.cols)
+        if (j >= m.rows - 1) return
+        const [a, b, c] = m.faces[f].map((t) => vec(m.vertices[t]))
+        const w = T.Triangle.getBarycoord(v, a, b, c, new V())
+        const u = f % 2 ? w.y : w.y + w.z,
+          t = f % 2 ? w.y + w.z : w.z
+        return [(i + Math.min(1, Math.max(0, u))) * m.step, (j + Math.min(1, Math.max(0, t))) * m.step]
+      }
       if (v) return [Math.atan2(v.x, v.z), -v.y]
       return
     }
     const h = this.ray.intersectObjects(this.items)[0]
-    if (!h) return
+    if (!h || (this.body && this.ray.intersectObject(this.body)[0]?.distance < h.distance - 0.1)) return
     const p = h.object.userData,
       uv = [h.uv.x * 32, h.uv.y * 32]
     const i = [h.face.a, h.face.b, h.face.c].sort(

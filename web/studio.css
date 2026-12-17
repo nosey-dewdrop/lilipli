@@ -321,3 +321,25 @@ article svg {
   color: #145b4e;
   margin-top: 8px;
 }
+#dev:not([hidden]) {
+  display: block;
+  white-space: pre-line;
+  font-size: 12px;
+  line-height: 1.55;
+  border-left: 3px solid #22806b;
+  padding: 6px;
+  background: #edf5ee;
+  font-variant-numeric: tabular-nums;
+}
+#dev.error {
+  background: #fff1df;
+  border-color: #ce5421;
+}
+.space .zoom {
+  max-width: 98%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.space .zoom button {
+  padding-inline: 6px;
+}

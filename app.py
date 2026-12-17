@@ -5,6 +5,9 @@ from pathlib import Path
 from design import pack, unpack, inputs, validate as validate_recipe, digest
 from estimate import predict
 from shelf import Shelf
+from network import Network, account
+PROFILE = None
+CATALOG = None
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
@@ -82,6 +85,45 @@ def compute(cm,body=0,fabric='soft',**opts):
     obj.update({'print':recipe['print'],'lines':recipe['lines']})
     return dict(obj,cm=cm,engine=key,unit='m',avatarId='lilipli-form-v1')
 
+def restore(packet,credit=None):
+    data=compute(**unpack(packet))
+    if 'geometry' in packet and packet['geometry']!=digest([data['template'],data['cloth']]):
+        raise ValueError('Motor bu sürümün geometrisini yeniden üretemedi. Kayıt açılmadı.')
+    data.update(origin=packet['origin'] or packet['source'],source=packet['source'],
+                sourceVersion=packet['version'])
+    if credit or packet.get('credit'):
+        data['credit']=credit or packet['credit']
+    return save(data,None)
+
+
+def social(route,body):
+    if not PROFILE:
+        raise ValueError('Yerel ağ için --actor ile başlatın.')
+    n=Network(CATALOG,PROFILE)
+    try:
+        if route=='/publish':
+            doc=read(body['version'])
+            if doc['checksum']!=body['checksum']:
+                raise ValueError('Sürüm uyuşmuyor.')
+            return n.publish(doc,body['title'],body['visibility'],body['remix'])
+        if route=='/discover':
+            return n.discover(body.get('q',''),body.get('collection'),body.get('following',False))
+        if route=='/follow':
+            return n.follow(body['author'])
+        key=body['id']
+        if route=='/collect':
+            return n.collect(key,body.get('name','wardrobe'))
+        if route=='/preview':
+            return n.preview(key)
+        if route=='/remix':
+            return restore(n.download(key,remix=True),n.credit(key))
+        if route=='/download':
+            return n.download(key)
+        raise ValueError('Bilinmeyen işlem')
+    finally:
+        n.db.close()
+
+
 def request(route,body):
     with LOCK:
         if route=='/open':
@@ -90,11 +132,9 @@ def request(route,body):
                 return save(compute(65),None)
             return read(body.get('version') or nums[-1])
         if route=='/import':
-            packet=body['packet']
-            recipe=unpack(packet)
-            data=compute(**recipe)
-            data.update(origin=packet['origin'] or packet['source'],source=packet['source'])
-            return save(data,None)
+            return restore(body['packet'])
+        if route in ('/publish','/discover','/preview','/follow','/collect','/remix','/download'):
+            return social(route,body)
         if route=='/shelf':
             shelf=Shelf(DATA/'shelf.sqlite')
             if 'version' in body:
@@ -122,6 +162,8 @@ def request(route,body):
                 data['template']['panels'][:2]!=original['template']['panels'][:2]):
                 raise RuntimeError('Beklenmeyen parça değişikliği')
             data.update(origin=original.get('origin') or original['checksum'],source=original['checksum'])
+            for field in ('credit','sourceVersion'):
+                if field in original:data[field]=original[field]
             token = os.urandom(16).hex()
             if len(pending)>=8:
                 pending.pop(next(iter(pending)))
@@ -183,7 +225,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
                 return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
-            payload = json.dumps(dict(document=obj,versions=versions()),allow_nan=False).encode()
+            payload = json.dumps(dict(document=obj,versions=versions(),actor=PROFILE),allow_nan=False).encode()
+        except PermissionError as e:
+            return self.send(403,json.dumps(dict(error=str(e))).encode())
         except ValueError as e:
             return self.send(400,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
@@ -194,7 +238,13 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     args = argparse.ArgumentParser()
     args.add_argument('--port',type=int,default=8765)
-    port = args.parse_args().port
+    args.add_argument('--actor',help='Local test profile, e.g. ada or deniz')
+    config=args.parse_args()
+    port=config.port
+    if config.actor:
+        PROFILE=account(config.actor)
+        CATALOG=DATA/'network.sqlite'
+        DATA=DATA/'profiles'/PROFILE
     DATA.mkdir(parents=True,exist_ok=True)
     server = ThreadingHTTPServer(('127.0.0.1',port),Handler)
     print(f'Lilipli · http://127.0.0.1:{server.server_port}',flush=True)

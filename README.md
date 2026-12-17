@@ -142,3 +142,16 @@ target/release/lilipli 55 80 firm > etek.json
 ```
 
 CLI girdisi düz renktir. Çizgili dosya için atölyede **Desen → Çizgili** seçip yeni sürüm kaydet.
+
+## İki yerel profil
+
+Aynı klonda iki terminalde ayrı ayrı çalıştır.
+
+```sh
+./launch --actor ada --port 8765
+./launch --actor deniz --port 8766
+```
+
+[İlk profil](http://127.0.0.1:8765) ve [ikinci profil](http://127.0.0.1:8766) farklı sürüm klasörleri kullanır. Ortak SQLite kataloğunu [network.py](network.py) yönetir. Profil adını süreç belirler. Bu yalnızca yerel sınamadır. İki porta erişebilen biri iki profili de kullanabilir. Gerçek oturum, çevrimiçi yayın ve ödeme yoktur.
+
+`python3 tests/network_flow.py` geçici dizinde iki yerel profil açar. Görünürlük, arama, takip, koleksiyon, yayımlanan sürümden türetme, yeni süreçte devam ve tek sürüme bağlı deneme makbuzunu sınar. Makbuz üretimi HTTP üzerinden kapalıdır.

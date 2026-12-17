@@ -1,0 +1,184 @@
+// Node 22 + Chrome DevTools pipe. No automation package, network service or fixtures.
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {fileURLToPath} from 'node:url'
+import {resolve,join} from 'node:path'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import {setTimeout as wait} from 'node:timers/promises'
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const out=resolve(process.argv[2])
+fs.mkdirSync(out)
+const data=join(out,'versions')
+const log=fs.openSync(join(out,'process.log'),'a')
+const read=n=>JSON.parse(fs.readFileSync(join(data,'v'+n+'.json')))
+const record=s=>fs.appendFileSync(join(out,'results.txt'),s+'\n')
+record('Expected: 65 → 47 → 58 cm. Hem rises then falls by requested delta ± 25 mm. Same belt, avatar, seam pairs and initial file.')
+let server,browser,session,seq=0,base
+const pending=new Map(),errors=[]
+function cdp(method,params={},sessionId=session){
+  const id=++seq
+  return new Promise((ok,fail)=>{
+    const timer=setTimeout(()=>fail(Error(method+' timeout')),15000)
+    pending.set(id,r=>{clearTimeout(timer);if(r.error)fail(Error(JSON.stringify(r.error)));else ok(r.result)})
+    browser.stdio[3].write(JSON.stringify({id,method,params,sessionId})+'\0')
+  })
+}
+async function evaluate(expression){
+  const r=await cdp('Runtime.evaluate',{expression,returnByValue:true})
+  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception.description)
+  return r.result.value
+}
+async function until(s){
+  for(let i=0;i<200;i++){
+    if(await evaluate(s))return
+    await wait(50)
+  }
+  throw Error(s+' '+await evaluate('document.body.innerText'))
+}
+async function start(){
+  server=spawn(join(root,'launch'),process.env.DEFAULT_PORT?[]:['--port','0'],{cwd:out,env:{...process.env,LILIPLI_HOME:data},stdio:['ignore','pipe',log]})
+  const [buf]=await once(server.stdout,'data')
+  base=buf.toString().match(/http:\/\/127.0.0.1:\d+/)[0]
+  server.stdout.on('data',s=>fs.writeSync(log,s))
+  record('start '+server.pid+' '+base)
+  session=undefined
+  browser=spawn(process.env.CHROME,['--remote-debugging-pipe','--no-first-run','--disable-background-networking','--disable-default-apps','--headless','--user-data-dir='+join(out,'browser'+server.pid)],{stdio:['ignore','ignore',log,'pipe','pipe']})
+  let text=''
+  browser.stdio[4].on('data',b=>{
+    text+=b.toString()
+    const rows=text.split('\0');text=rows.pop()
+    for(const row of rows){
+      const r=JSON.parse(row)
+      if(r.method==='Runtime.exceptionThrown')errors.push(r.params.exceptionDetails.text)
+      if(pending.has(r.id)){pending.get(r.id)(r);pending.delete(r.id)}
+    }
+  })
+  const {targetId}=await cdp('Target.createTarget',{url:'about:blank'})
+  session=(await cdp('Target.attachToTarget',{targetId,flatten:true})).sessionId
+  await cdp('Runtime.enable')
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1360,height:840,deviceScaleFactor:1,mobile:false})
+  await cdp('Page.navigate',{url:base})
+  await until('document.querySelector("#length")?.disabled===false')
+}
+async function stop(){
+  if(browser && browser.exitCode===null){
+    const done=once(browser,'exit')
+    await cdp('Browser.close')
+    const [code]=await done
+    record('browser exit '+code)
+    assert.equal(code,0)
+  }
+  if(server && server.exitCode===null){
+    const done=once(server,'exit')
+    server.kill('SIGINT')
+    const [code]=await done
+    record('server exit '+code)
+    assert.equal(code,0)
+  }
+}
+async function shot(name){
+  const {data}=await cdp('Page.captureScreenshot',{format:'png'})
+  fs.writeFileSync(join(out,name+'.png'),Buffer.from(data,'base64'))
+}
+async function mouse(type,x,y,buttons=0){
+  await cdp('Input.dispatchMouseEvent',{type,x,y,buttons,button:'left',clickCount:1})
+}
+async function click(id,drag=0){
+  const [x,y]=await evaluate('(()=>{let r=document.querySelector("'+id+'").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()')
+  await mouse('mousePressed',x,y,1)
+  if(drag)await mouse('mouseMoved',x+drag,y,1)
+  await mouse('mouseReleased',x+drag,y)
+}
+async function key(key,code){
+  for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key,windowsVirtualKeyCode:code})
+}
+async function edit(cm){
+  await click('#length')
+  await key('End',35)
+  for(let i=0;i<3;i++)await key('Backspace',8)
+  await cdp('Input.insertText',{text:String(cm)})
+  assert.equal(await evaluate('document.querySelector("#length").valueAsNumber'),cm)
+  await click('#solve')
+}
+async function visible(cm,version){
+  const state=(version?'Sürüm '+version:'Taslak')+' · '+cm+' cm'
+  await until('document.querySelector("#state").textContent==='+JSON.stringify(state))
+  const v=await evaluate(`(()=>{
+    const p=document.querySelector('polygon[data-panel=front]').points
+    const a=p[0], b=p[p.length-1], c=document.querySelector('canvas')
+    return [document.querySelector('#length').valueAsNumber,Math.hypot(a.x-b.x,a.y-b.y),
+      c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x>0)]
+  })()`)
+  assert.equal(v[0],cm);assert.ok(Math.abs(v[1]-10*cm)<.001);assert.ok(v[2])
+}
+async function save(n,cm){
+  await visible(cm,null)
+  await click('#save')
+  await visible(cm,n)
+  const d=read(n)
+  assert.ok(d.template.lengths_m.every(([a,b])=>Math.abs(a-b)<.0001))
+  assert.ok(Math.abs(d.template.lengths_m[0][0]*100-cm)<.00001)
+  assert.deepEqual(d.band.vertices.slice(d.cloth.columns),d.cloth.vertices.slice(0,d.cloth.columns))
+  assert.equal(d.parent,n-1)
+  assert.equal(d.cm,cm)
+  assert.equal(d.simulation.steps,180)
+  assert.deepEqual(d.template.seams,read(1).template.seams)
+  assert.deepEqual(d.template.panels.slice(0,2),read(1).template.panels.slice(0,2))
+  assert.deepEqual(d.template.panels.map(p=>p.id),read(1).template.panels.map(p=>p.id))
+  assert.deepEqual(d.avatar,read(1).avatar)
+  assert.notDeepEqual(d.cloth.faces,read(n-1).cloth.faces)
+  const y=doc=>doc.cloth.vertices.slice(-doc.cloth.columns).reduce((s,p)=>s+p[1],0)/doc.cloth.columns
+  assert.ok(Math.abs(y(d)-y(read(n-1))+(cm-read(n-1).cm)/100)<.025)
+  record(JSON.stringify({n,cm,hemY:y(d),strain:d.simulation.maxStrain,triangles:d.cloth.faces.length}))
+}
+try{
+  await start()
+  await visible(65,1)
+  const first=fs.readFileSync(join(data,'v1.json'))
+  record(JSON.stringify(read(1).simulation))
+  await shot('before')
+  await click('canvas')
+  await until('document.querySelector("#pin")?.parentNode.firstChild.dataset.panel==="front"')
+  await shot('picked')
+  await click('canvas',100)
+  await until('Math.abs(+document.querySelector("canvas").dataset.angle)>0.5')
+  await shot('rotated')
+  await click('#reset')
+  await edit(47);await save(2,47);await shot('after')
+  const preview=await evaluate('document.querySelector("canvas").toDataURL()')
+  const second=fs.readFileSync(join(data,'v2.json'))
+  await stop()
+  await start()
+  await visible(47,2)
+  assert.equal(await evaluate('document.querySelector("canvas").toDataURL()')===preview,true)
+  await shot('reopened')
+  await edit(58);await save(3,58);await shot('third')
+  await edit(99)
+  await until('document.querySelector("#message").classList.contains("error")')
+  assert.ok(await evaluate('document.querySelector("#save").disabled&&!document.querySelector("polygon")'))
+  await shot('invalid')
+  if(process.env.ISOLATED_COPY==='1'){
+    const engine=join(root,'target/release/lilipli')
+    fs.renameSync(engine,engine+'.paused')
+    try{
+      await edit(54)
+      await until('document.querySelector("#message").innerText.includes("başarısız")')
+      assert.ok(await evaluate('document.querySelector("#save").disabled&&!document.querySelector("polygon")'))
+      await shot('engine-failure')
+    }finally{fs.renameSync(engine+'.paused',engine)}
+  }
+  await click('#open');await click('#v3');await visible(58,3)
+  await click('#open');await click('#v1');await visible(65,1)
+  assert.deepEqual(fs.readFileSync(join(data,'v1.json')),first)
+  assert.deepEqual(fs.readFileSync(join(data,'v2.json')),second)
+  assert.equal(fs.readdirSync(data).length,3)
+  assert.deepEqual(errors,[])
+  await stop()
+  record('PASS')
+} catch(err){
+  record(String(err))
+  if(session)await shot('failure').catch(()=>{})
+  throw err
+} finally {await stop()}

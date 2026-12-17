@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+if [ -z "${CHROME:-}" ]; then
+  for f in "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-mac-arm64/chrome-headless-shell "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
+    if [ -x "$f" ]; then export CHROME="$f"; break; fi
+  done
+fi
+: "${CHROME:?Set CHROME to Chromium executable}"
+exec node "$(dirname "$0")/flow.mjs" "$1"

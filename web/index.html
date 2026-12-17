@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lilipli · Atölye</title>
+<link rel="stylesheet" href="/style.css">
+<header><strong>Lilipli</strong><span>Atölye</span><div class="history">
+<button id="open" aria-expanded="false" disabled>Sürümler ▾</button><div id="versions" hidden></div></div></header>
+<main>
+<div class="intro"><h1>A kesim etek</h1><span id="state">Açılıyor…</span></div>
+<div class="workspace">
+<section><h2>3D görünüm <button id="reset">Öne dön</button></h2>
+<div id="stage"><canvas aria-label="Manken üzerinde döndürülebilir etek"></canvas></div>
+<footer>Sürükleyerek döndürün · Eteğe dokunup kalıpta bulun</footer></section>
+<section><h2>2D kalıp <a id="download" hidden>SVG indir ↓</a></h2>
+<div id="board"><svg id="pattern" viewBox="0 0 1900 2160" aria-label="Ön ve arka kalıplar"></svg></div>
+<footer id="info">Dikiş çizgileri · cm</footer></section>
+<aside>
+<h2>Ölçü</h2>
+<form novalidate>
+<label for="length">Kemer altından boy</label>
+<div class="entry"><input id="length" type="number" inputmode="numeric" min="40" max="75" step="1" disabled><span>cm</span></div>
+<small>40 – 75 cm · Tam sayı</small>
+<button class="primary" id="solve" disabled>Görünümü güncelle</button>
+</form>
+<p id="message" role="status" aria-live="polite">Kalıp ve döküm hazırlanıyor…</p>
+<button id="save" disabled>Yeni sürüm kaydet</button>
+<dl><dt>Bel çevresi</dt><dd>82 cm</dd><dt>Kemer eni</dt><dd>4 cm</dd><dt>Etek çevresi</dt><dd id="ratio">—</dd></dl>
+<small>Simülasyon önizlemesi. Kesim ve beden uyumu için fiziksel prova gerekir.</small>
+</aside>
+</div>
+</main>
+<script type="module" src="/app.js"></script>
+</html>

@@ -1,0 +1,12 @@
+/target/
+/node_modules/
+/.lilipli/
+__pycache__/
+*.log
+.DS_Store
+
+# Local planning and lab notes
+/SPEC.md
+/RESEARCH.md
+/STATUS.md
+/.env*

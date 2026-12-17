@@ -21,6 +21,20 @@
 
 Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşim, iğne ve malzeme değerlerinden yeniden başlar. İlk açınımda dönel mankenin meridyen uzunluğu korunur. Atkıdaki en kötü bağıl hata %8’i aşarsa uygulama yüksekliği işaretler ve bölmeyi önerir. Bu deneysel tasarım eşiği bir kumaş standardı değildir. Düz kenar için pens eni ve boyu mm olarak girilebilir. [Sayısal sınama](tests/assembly.py) 12 Rust adımında 40 mm açıklığın dikiliyken 0 mm, sökülüyken 50,53 mm olduğunu ve kesilen kenarın iki komşudaki dikiş aralıklarını kontrol eder.
 
+**Tekrar deneme** için Python 3.12, Rust 2024, WebGL 2 ve `./setup-export` gerekir. Tarayıcı sınaması ek olarak Playwright 1.58.0 ve Chromium kullanır. Test çıktı yolları yeni dizin olmalı.
+
+```sh
+cargo build --release --locked --offline
+.venv/bin/python tests/assembly.py
+.venv/bin/python tests/atelier.py ../atelier-run --video
+.venv/bin/python tests/atelier.py ../atelier-alt --alt
+.venv/bin/python tests/touch.py ../atelier-touch
+```
+
+Dört komşu manken alanında üç dikiş ve üst üste gelmeyen masa konumları sınandı. Katlı kumaşta stil çizgisi üçgenin malzeme koordinatlarından kesime gider. Eğri kesilince kontrol üçgenine göre saklanan örnekler, dikiş aralıklarının yeniden örneklemeden kaymasını önler.
+
+Davranış referansları [3D Pen](https://support.clo3d.com/hc/en-us/articles/115008920368-Create-3D-Pen), [Flatten](https://support.clo3d.com/hc/en-us/articles/115008890627-Flatten) ve [Edit 3D Garment](https://support.clo3d.com/hc/en-us/articles/900006940243-Edit-3D-Garment). [FashionCraft boş belge sınaması](https://github.com/opopina/fashioncraft/blob/6742fd25af68dc2ef1e5a7307729f13c4b6e6871/tests/empty_project.rs), [dikiş akışı](https://github.com/opopina/fashioncraft/blob/6742fd25af68dc2ef1e5a7307729f13c4b6e6871/docs/authoring.md) ve [kumaş yönüne duyarlı açınım](https://github.com/CorentinDumery/garment-flattening) karşılaştırma için incelendi. Bu üç projeden kod veya varlık dağıtılmıyor.
+
 ## Önceki etek örneği
 
 [Atölye](#çalıştırma) · [İki profille Keşfet](#iki-yerel-profil) · [Çizgiden kesim](#yüzeyden-dikişe) · [Bağımsız kumaş](#bağımsız-kumaş-çözücüsü) · [Referans](#boş-sahne-ve-isteğe-bağlı-referans)

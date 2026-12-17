@@ -1,5 +1,11 @@
 fn main() {
-    if std::env::args().nth(1).as_deref()==Some("--step"){if let Err(msg)=step(){eprintln!("{msg}");std::process::exit(2);}return;}
+    if std::env::args().nth(1).as_deref() == Some("--step") {
+        if let Err(msg) = step() {
+            eprintln!("{msg}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let mut args = std::env::args().skip(1);
     let length = args.next().and_then(|v| v.parse().ok()).unwrap_or(0);
     let body = args
@@ -22,24 +28,81 @@ fn main() {
 }
 
 fn step() -> Result<(), &'static str> {
-    use std::io::{Read,Write};
-    use lilipli::cloth::{advance,Link};
-    let mut bytes=Vec::new();
-    std::io::stdin().take(6_000_000).read_to_end(&mut bytes).map_err(|_|"read")?;
-    let buf:Vec<_>=bytes.chunks_exact(8).map(|a|f64::from_le_bytes(a.try_into().unwrap())).collect();
-    if buf.len()<4 || buf.iter().any(|x|!x.is_finite() || x.abs()>1e7){return Err("invalid frame");}
-    let [n,m,h,t]=[buf[0] as usize,buf[1] as usize,buf[2] as usize,buf[3] as usize];
-    if n>12000 || m>90000 || h>64 || !(1..=12).contains(&t) || buf.len()!=4+8*n+4*m+2*h {return Err("size");}
-    let mut rows:Vec<[f64;8]>=buf[4..4+n*8].chunks_exact(8).map(|a|a.try_into().unwrap()).collect();
-    let mut links=vec![];
-    for l in buf[4+n*8..4+n*8+4*m].chunks_exact(4){
-        let (a,b)=(l[0] as usize,l[1] as usize);
-        if a>=n || b>=n || !(0.0..=1.0).contains(&l[3]) || l[2]<0. {return Err("link");}
-        links.push(Link{a,b,length:l[2],k:l[3]});
+    use lilipli::cloth::{Link, advance};
+    use std::io::{Read, Write};
+    let mut bytes = Vec::new();
+    std::io::stdin()
+        .take(6_000_000)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "read")?;
+    if bytes.len() % 8 != 0 {
+        return Err("incomplete float");
     }
-    let body:Vec<[f64;2]>=buf[4+n*8+4*m..].chunks_exact(2).map(|a|a.try_into().unwrap()).collect();
-    advance(&mut rows,&links,&body,t);
-    if rows.iter().flatten().any(|x|!x.is_finite()){return Err("divergence");}
-    let result:Vec<u8>=rows.iter().flatten().flat_map(|x|x.to_le_bytes()).collect();
-    std::io::stdout().write_all(&result).map_err(|_|"write")
+    let buf: Vec<_> = bytes
+        .chunks_exact(8)
+        .map(|a| f64::from_le_bytes(a.try_into().unwrap()))
+        .collect();
+    if buf.len() < 4 || buf.iter().any(|x| !x.is_finite() || x.abs() > 1e7) {
+        return Err("invalid frame");
+    }
+    if buf[..4].iter().any(|x| *x < 0. || x.fract() != 0.) {
+        return Err("invalid size");
+    }
+    let [n, m, h, t] = [
+        buf[0] as usize,
+        buf[1] as usize,
+        buf[2] as usize,
+        buf[3] as usize,
+    ];
+    if n > 12000
+        || m > 90000
+        || h > 64
+        || !(1..=12).contains(&t)
+        || buf.len() != 4 + 8 * n + 4 * m + 2 * h
+    {
+        return Err("size");
+    }
+    let mut rows: Vec<[f64; 8]> = buf[4..4 + n * 8]
+        .chunks_exact(8)
+        .map(|a| a.try_into().unwrap())
+        .collect();
+    if rows
+        .iter()
+        .any(|r| r[6] < 0. || !(0.0..=1.0).contains(&r[7]))
+    {
+        return Err("invalid particle");
+    }
+    let mut links = vec![];
+    for l in buf[4 + n * 8..4 + n * 8 + 4 * m].chunks_exact(4) {
+        let (a, b) = (l[0] as usize, l[1] as usize);
+        if l[0] != a as f64
+            || l[1] != b as f64
+            || a >= n
+            || b >= n
+            || !(0.0..=1.0).contains(&l[3])
+            || l[2] < 0.
+        {
+            return Err("link");
+        }
+        links.push(Link {
+            a,
+            b,
+            length: l[2],
+            k: l[3],
+        });
+    }
+    let body: Vec<[f64; 2]> = buf[4 + n * 8 + 4 * m..]
+        .chunks_exact(2)
+        .map(|a| a.try_into().unwrap())
+        .collect();
+    advance(&mut rows, &links, &body, t);
+    if rows.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("divergence");
+    }
+    let result: Vec<u8> = rows
+        .iter()
+        .flatten()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    std::io::stdout().write_all(&result).map_err(|_| "write")
 }

@@ -97,7 +97,9 @@ def compute(cm,body=0,fabric='soft',flare=82,**opts):
 
 def restore(packet,credit=None):
     if packet.get('format')=='lilipli-workshop-2':
+        from workshop import mesh
         data=dict(design=unpack(packet),schema=2,source=packet['source'],sourceVersion=packet['version'],origin=packet['origin'] or packet['source'])
+        mesh(data['design'])
         if credit or packet.get('credit'):data['credit']=credit or packet['credit']
         return save(data,None)
     data=compute(**unpack(packet))
@@ -293,7 +295,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
                 return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
-            payload = json.dumps(dict(document=obj,versions=versions() if self.path in ('/studio','/commit','/convert','/remix') else ([] if self.path=='/build' else [n for n in versions() if read(n)['schema']==1]),actor=PROFILE,estimate=estimate_available()),allow_nan=False).encode()
+            if self.path == '/build':
+                available = []
+            elif self.path in ('/studio', '/commit', '/convert', '/remix'):
+                available = versions()
+            else:
+                available = [n for n in versions() if read(n)['schema'] == 1]
+            payload = json.dumps(dict(document=obj, versions=available, actor=PROFILE,
+                                      estimate=estimate_available()), allow_nan=False).encode()
         except PermissionError as e:
             return self.send(403,json.dumps(dict(error=str(e))).encode())
         except ValueError as e:

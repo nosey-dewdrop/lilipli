@@ -1,0 +1,76 @@
+Lilipli / Astra · Serbest atölye ve ölçülü dikiş kalıbı
+17 Aralık 2026
+
+Ekran kaydı · MP4 · 1 dakika 16 saniye
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-v2.mp4
+
+Düzenlenebilir tasarım · Deniz v2
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-v2.json
+
+Aynı sürümün kalıp paketi · ZIP
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-v2.zip
+
+Ölçülü SVG
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-v2.svg
+
+İkinci deneme · Bir pens ve iki dikiş
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-dart.json
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/11acfd608b28f251a2517bb8a3761275458c0547/examples/atelier-dart.zip
+
+Denediğim uygulama sürümü
+https://github.com/nosey-dewdrop/lilipli/commit/88de4d78d24861bee4026b4bc35efa40bb842e81
+
+Çıktılar ve teknik devir
+https://github.com/nosey-dewdrop/lilipli/tree/11acfd608b28f251a2517bb8a3761275458c0547
+https://github.com/nosey-dewdrop/lilipli/blob/11acfd608b28f251a2517bb8a3761275458c0547/README.md
+
+ÇALIŞTIRMA
+
+Depo kökünde Rust, Python 3.12 ve WebGL 2 destekli tarayıcıyla denendi.
+
+./setup-export
+./launch --actor ada --port 8765
+
+İkinci terminalde aynı dizinden
+./launch --actor deniz --port 8766
+
+Adresler sunucunun çalıştığı makinede http://127.0.0.1:8765/ ve http://127.0.0.1:8766/ olarak açılır. Uzak Mac için kendi bilgisayarındaki SSH komutuna hedef adından önce şu seçenekleri ekle.
+
+-L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766
+
+Sunucular yalnızca geri döngü adresini dinler. Test süreçleri kapatıldı. Serbest çalışmak için ./launch yeterli. Sosyal akış için iki ayrı yerel profil kullan.
+
+Yeni tasarım ile boş başla. Masada Eğri aracını seç, köşelere dokun ve Kapat · Kumaş seç. Alternatif olarak manken ekle, 3D kalemle bölgeleri kapat ve Kalıba aç seç. Aç · JSON / ZIP ile önce indirilen JSON’u, sonra aynı sürümün ZIP’ini seç. JSON tarayıcıda metin olarak açılırsa .json uzantısıyla kaydet. Yüzey 2 → Kenar 1 üzerinde 224,007 mm okunur. Atölyede K1 için 241 gir, mm uygula, Sürüm kaydet ve Kalıp paketi seç. 100 mm cetveli gerçek ölçekte kontrol et.
+
+DOĞRULAMA
+
+Boş sahne, asimetrik eğri kumaş, iğne, çekip bırakma, eğri düzenleme, son parçayı silme ve boş kaydı yeni süreçte açma sınandı. İki farklı bakıştan çizilen komşu manken bölgelerinin ortak kenarları 116,74 mm olarak eşleşti. Stil çizgisi kalıp koordinatlarına taşındı. Kesimden sonra iki yeni kimlik oluştu. Kesilen parçayı taşıma, dikiş yönü, dikme, sökme, geri alma, yineleme ve yeni sürüm kaydı sınandı. Aynı tarayıcı sekmesinde yerel uygulama süreçleri durdurulup tekrar başlatıldı. Playwright görünür kontrolleri kullandı. Kesintisiz kayıt 1.899 kare, 25 kare/s, 1.420 × 850 piksel. Özgün kayıt ve MP4 75,96 saniye. İndirilen MP4 baştan sona çözüldü.
+
+Ada v2 üzerinde 189,47 mm olan eğri kenar Deniz’in izinli kopyasında 224 mm istendi. Paketin SVG dikiş çizgisi 224,007 mm ölçüldü. Kaynak korundu. JSON ile paket ortak kayıt özeti e5c62453fea5bb11ac74d23aa1bead0300fe99006477b606c832019b87a8b343. Üç parçanın üç dikişinde en büyük uzunluk farkı 0,000033 mm altında kaldı. Aynı noktadaki dikiş etiketleri birleştirildi. Kesim hattı, dikiş hattı, 10 mm pay, çentikler, iplik yönü ve parça bilgileri birlikte üretildi.
+
+Temiz kurulumda ikinci kontur, katlı kumaşta kesim, iki dikiş, bir pens ve 212,004 mm kenar doğrulandı. %13,1 atkı sapması açınımı durdurdu. Bölme sonrasında oluşan 24,5 mm dikiş farkı için açık yedirme kararı gerekti. Özel taslağın önizlemesi, indirmesi ve kopyası ile izinsiz herkese açık kopya HTTP 403 aldı. Başka sürüme ait paket reddedildi. Dört ve beş parçalı eski örnekler yeni sürüm olarak açıldı.
+
+Altı GitHub bağlantısı doğrudan indirildi ve dosyalar yerel çıktılarla bayt bayt eşleşti. GitHub’dan geri alınan tasarım ve ZIP boş profilde birlikte açıldı. 241 mm değişikliği kaydedilip yeniden açıldı. Yeni paketten 241,000 mm okundu.
+
+1:1 SVG ve DXF, dört A4 sayfası ve bir A0 sayfası tekrar okundu. İki pakette en büyük SVG koordinat hatası 0,000070 mm altında. Dört basamaklı yuvarlama için 0,0001 mm, eğri örneklemesi için 0,1 mm, PDF çizgi ve sayfa koordinatları için 0,001 mm sınırı kullanıldı. DXF koordinatları 0,000001 mm içinde eşleşti. CLI ile yeniden üretilen SVG, PDF ve ölçü kaydı tarayıcı çıktılarıyla aynıydı. Bu değerler sayısal dosya kontrolüne aittir.
+
+Ayrı Rust kontrolünde başlangıç açıklığı 40 mm olan sınır 12 adım sonunda dikiliyken ortalama 0 mm ve sökülüyken 50,53 mm ölçüldü. Eğri kesim testinde alan farkı 0 mm² çıktı. Yeni çekirdek workshop.py, src/cloth.rs ve production.py içinde. Görünümler web/studio.js ve web/space.js, sürümler app.py ve design.py, izinler network.py üzerinden çalışıyor. Görüntüleme için Three.js 0.180.0 ve MIT bildirimi eklendi.
+
+TEKRAR
+
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python -m playwright install ffmpeg
+.venv/bin/python -m playwright install chromium --only-shell
+cargo build --offline --locked --release
+cargo test --locked --offline
+.venv/bin/python tests/assembly.py
+.venv/bin/python tests/atelier.py ../atelier-run --video
+.venv/bin/python tests/atelier.py ../atelier-alt --alt
+.venv/bin/python tests/touch.py ../atelier-touch
+.venv/bin/python production.py examples/atelier-v2.json kalip.zip
+
+Chromium kuruluysa yeniden kurulum gerekmez. Çıktılar için kullanılmamış dizin ve dosya adı seç.
+
+SINIRLAR
+
+İndirilen örnek üç parçalı bir yüzey çalışmasıdır. Tam giysi, beden uyumu veya fiziksel dikim onayı yok. Açınım uygulamadaki dönel mankenle sınırlı. %8 atkı eşiği bir mühendislik uyarısı. Genel vücut yüzeyleri ve kumaşın kendiyle çarpışması açık. Geçici simülasyon pozu yerine düzenlenebilir yerleşim kaydedilir. 390 × 844 ve 1024 × 768 dokunma kontrolleri Chromium benzetiminde sınandı. Gerçek Apple cihazları, Apple Pencil ve çevrimiçi hesaplar doğrulanmadı. Sonraki teknik iş, dönel olmayan mankenlerin çift eğrilikli bölgelerinde yerel çözgü ve atkı hatasını ölçmek.

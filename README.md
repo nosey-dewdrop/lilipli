@@ -25,6 +25,8 @@
 
 İndirdiğin örneği denemek için önce **Aç · JSON / ZIP** ile JSON’u aç. Aynı düğmeyle ZIP’i seç. **Yüzey 2 → Kenar 1** ölçüsünü kontrol et. İkinci deneme [pensli belge](examples/atelier-dart.json) ve [kalıbını](examples/atelier-dart.zip) içerir. SVG koordinatlarında iki denemenin en büyük farkı 0,000070 mm altında kaldı. Dört ondalık basamaktan gelen yuvarlama için sınır 0,0001 mm. Kenar girişinde eğri örneklemesi için 0,1 mm, sayfa ve PDF çizgi koordinatlarında 0,001 mm kullanıldı. Ölçüler dosya geometrisine aittir.
 
+GitHub’dan geri indirilen JSON ve ZIP boş profilde yeniden açıldı. K1 kenarı 241 mm’ye değiştirilip yeni sürüme kaydedildi. Yeniden açılan pakette 241,000 mm okundu. [Koşu raporu](reports/lilipli-2026-12-17_15-00-30.txt)
+
 İlk açık iş, dönel manken dışındaki çift eğrilikli vücut yüzeyleri için çözgü ve atkı bozulmasını yerel olarak ölçen açınımı sınamak. Kumaşın kendiyle çarpışması ve fiziksel prova doğrulanmadı. 390 × 844 ve 1024 × 768 dokunma kontrolleri Chromium benzetiminde çalıştı. Gerçek Apple cihazları, kalem ve çevrimiçi hesaplar sınanmadı.
 
 Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşim, iğne ve malzeme değerlerinden yeniden başlar. İlk açınımda dönel mankenin meridyen uzunluğu korunur. Atkıdaki en kötü bağıl hata %8’i aşarsa uygulama yüksekliği işaretler ve bölmeyi önerir. Bu deneysel tasarım eşiği bir kumaş standardı değildir. Düz kenar için pens eni ve boyu mm olarak girilebilir. [Sayısal sınama](tests/assembly.py) 12 Rust adımında 40 mm açıklığın dikiliyken 0 mm, sökülüyken 50,53 mm olduğunu ve kesilen kenarın iki komşudaki dikiş aralıklarını kontrol eder.

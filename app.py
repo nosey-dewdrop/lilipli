@@ -169,12 +169,15 @@ class Handler(BaseHTTPRequestHandler):
                 r=validate_recipe(body)
                 y=predict(r['body'],r['fabric'],r['cm'])
                 return self.send(200,json.dumps(dict(mm=y)).encode())
-            if self.path in ('/export','/file'):
+            if self.path in ('/export','/file','/scene'):
                 d=read(body['version'])
                 if d['checksum']!=body['checksum']:raise ValueError('Sürüm uyuşmuyor.')
                 if self.path=='/file':
                     return self.send(200,json.dumps(pack(d,body.get('remix') is True)).encode())
                 try:
+                    if self.path=='/scene':
+                        from scene import glb
+                        return self.send(200,glb(d),'model/gltf-binary')
                     from production import package
                 except ImportError:
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')

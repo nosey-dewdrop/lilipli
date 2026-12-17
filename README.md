@@ -126,3 +126,19 @@ python3 shelf.py demo.sqlite terzi read "$copy" > yeni.lilipli.json
 ```
 
 **Tasarım aç** ile `yeni.lilipli.json` dosyasını seç. Kaynak 55 cm, yeni kopya 59 cm olur. İzin yalnız o kayıt içindir. Kopya yeni izin dağıtmaz. Kaynak sürümün katalog kimliği ve üreticisi yerel katalogdan sorgulanır. CLI aktör adına güvenir. JSON dosyasına erişen kişinin davranışını denetlemez.
+
+## 3D dosyası
+
+[GLB örneği](examples/stripe.glb) · [Three.js ile yeniden açılmış görüntü](screenshots/glb.png)
+
+**3D indir · GLB** kayıtlı sürümün yedi ağını, dikiş çiftlerini, sürüm özetini ve varsa çizgili kumaşın gömülü dokusunu taşır. Yardımcı çizim ve düzenleme için JSON kullan. [scene.py](scene.py) [Trimesh 5.2.5](https://pypi.org/project/trimesh/5.2.5/) ile GLB yazar. [MIT bildirimi](licenses/trimesh.md) paketten alındı. NumPy ve Pillow da kurulumda sabitlenmiştir.
+
+```sh
+./setup-export
+cargo build --offline --locked --release
+target/release/lilipli 55 80 firm > etek.json
+.venv/bin/python scene.py etek.json etek.glb
+.venv/bin/python tests/glb.py
+```
+
+CLI girdisi düz renktir. Çizgili dosya için atölyede **Desen → Çizgili** seçip yeni sürüm kaydet.

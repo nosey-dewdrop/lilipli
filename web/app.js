@@ -115,7 +115,7 @@ function controls(busy){
   $('solve').disabled=busy||!baseline
   $('save').disabled=busy||!current||(!current.token&&!dirty)||current.cm!==input.valueAsNumber
   for(const k of ['body','fabric','print'])$(k).disabled=busy||!baseline
-  for(const k of ['file','export','star'])$(k).disabled=busy||dirty||!current?.version
+  for(const k of ['file','export','scene','star'])$(k).disabled=busy||dirty||!current?.version
   $('undo').disabled=busy||!history.length
   $('redo').disabled=busy||!future.length
   $('pen').disabled=busy||!current
@@ -220,14 +220,14 @@ function move(src,dest){
 }
 $('undo').onclick=()=>move(history,future)
 $('redo').onclick=()=>move(future,history)
-for(const key of ['export','file'])$(key).onclick=async()=>{
+for(const key of ['export','file','scene'])$(key).onclick=async()=>{
   const {version,checksum}=current
   try{
     const centre=key==='export'&&$('centre').checked
     const r=await post('/'+key,{version,checksum,centre})
     const link=document.createElement('a')
     link.href=URL.createObjectURL(await r.blob())
-    link.download='lilipli-v'+version+(centre?'-6p':'')+(key==='file'?'.lilipli.json':'.zip')
+    link.download='lilipli-v'+version+(centre?'-6p':'')+(key==='file'?'.lilipli.json':key==='scene'?'.glb':'.zip')
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),3000)
   }catch(e){message(e.message,true)}

@@ -24,6 +24,9 @@ Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşi
 **Tekrar deneme** için Python 3.12, Rust 2024, WebGL 2 ve `./setup-export` gerekir. Tarayıcı sınaması ek olarak Playwright 1.58.0 ve Chromium kullanır. Test çıktı yolları yeni dizin olmalı.
 
 ```sh
+uv pip install --python .venv/bin/python -r requirements-test.txt
+# Chromium kurulu değilse
+.venv/bin/python -m playwright install chromium --only-shell
 cargo build --release --locked --offline
 .venv/bin/python tests/assembly.py
 .venv/bin/python tests/atelier.py ../atelier-run --video

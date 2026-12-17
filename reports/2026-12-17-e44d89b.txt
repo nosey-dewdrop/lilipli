@@ -1,0 +1,95 @@
+LİLİPLİ / ASTRA
+17 Aralık 2026 · Teknik koşu raporu
+
+Lilipli GitHub deposu → https://github.com/nosey-dewdrop/lilipli
+
+Herkese açık, bağımsız depo. 19 commit gönderildi. Son commit e44d89b.
+Yerel ve uzak sürümler eşleşiyor.
+https://github.com/nosey-dewdrop/lilipli/commit/e44d89b
+
+ŞU AN İNCELEYEBİLECEĞİN SONUÇLAR
+
+3D giysi ve düzenlenebilir kalıp
+https://github.com/nosey-dewdrop/lilipli/blob/main/screenshots/graded.png
+
+3D çizimden gerçek kalıp bölme
+https://github.com/nosey-dewdrop/lilipli/blob/main/screenshots/cut.png
+
+Değişen giysi formu
+https://github.com/nosey-dewdrop/lilipli/blob/main/screenshots/wide.png
+
+Keşfet ve izinli kopyalama
+https://github.com/nosey-dewdrop/lilipli/blob/main/screenshots/discover.png
+
+Üretilebilir geometrik çıktı
+https://github.com/nosey-dewdrop/lilipli/blob/main/examples/cut.svg
+
+Bağımsız 3D dosyası
+https://github.com/nosey-dewdrop/lilipli/blob/main/examples/stripe.glb
+
+ÇALIŞTIR
+
+Depo kökünde ilk terminalde
+
+./setup-export
+./launch --actor ada --port 8765
+
+Depo kökünde ikinci terminalde
+
+./launch --actor deniz --port 8766
+
+SSH bağlantında 8765 ve 8766 portlarını yönlendirerek Ada ve Deniz profillerini açabilirsin.
+
+Ada     http://127.0.0.1:8765
+Deniz   http://127.0.0.1:8766
+
+“Tasarım aç” ile examples/stripe.json seç. “İzi kes” düğmesine bas. Boyu 60 cm, açılımı geniş yap. Kaydet. Yerel ağda kopyalama izniyle paylaş. Deniz profilinden keşfedip kendi kopyanı düzenle.
+
+LİLİPLİ’YE KAZANDIRILAN MOTORLAR
+
+• Konstrüksiyon ve kumaş fiziği
+Bağımsız Rust motoru. Stitchu’nun dikiş matematiğinden yararlanıldı.
+https://github.com/nosey-dewdrop/lilipli/blob/main/src/cloth.rs
+
+• Yüzey ve CAD
+Çizgiden yeni parça, dikiş ve kesim geometrisi. GEOS kullanıldı.
+https://github.com/nosey-dewdrop/lilipli/blob/main/panels.py
+
+• Üretim
+Shapely, ezdxf ve ReportLab üzerinden PDF, SVG, DXF, pay ve yerleşim.
+https://github.com/nosey-dewdrop/lilipli/blob/main/production.py
+
+• Sosyal altyapı
+Sürüm, görünürlük, takip, koleksiyon, kaynak atfı ve remix izinleri.
+https://github.com/nosey-dewdrop/lilipli/blob/main/network.py
+
+• Bilgisayarlı görü
+İsteğe bağlı yerel U²-NetP, geometrik sınır bulma ve ölçek düzeltme.
+https://github.com/nosey-dewdrop/lilipli/blob/main/reference.py
+
+• Platform
+Swift, C ve WebAssembly bağlantıları.
+https://github.com/nosey-dewdrop/lilipli/tree/main/sdk
+
+Örneğin bağımsız kumaş motorunu farklı bir giysi parçasıyla çalıştırabilirsin.
+
+cargo run --release --offline --locked --example apron > apron.obj
+
+DOĞRULADIĞIM SONUÇLAR
+
+• Aynı bel ve boyda etek çevresi 150 → 174 → 198 cm değişti. Kemer korundu.
+• Yüzey çizgisinden 64,57 cm yeni dikiş oluşturuldu.
+• İki ayrı kullanıcı sürecinde izinli kopya düzenlendi. Özel sürüm erişim denetimlerinden geçti.
+• Modeller kaldırıldığında tasarım ve paylaşım çalıştı.
+• GitHub’dan temiz klonda yeniden üretilen kesim SVG’si yayımlanan örnekle birebir eşleşti.
+• Swift ve WASM gerçek geometri üretti. iOS kütüphanesi derlendi.
+
+AÇIK KALANLAR
+
+Genel giysi editörü hâlâ etek şemasına bağlı. Yeni kesimlerin fiziksel sertliği, kendiyle çarpışma, gerçek beden provası, fiziksel Apple cihazları, gerçek kullanıcı kimlik doğrulaması ve ödeme açık.
+
+Fotoğraf yolunda ölçü aktarımı çalışıyor. Fotoğraftaki giysinin bütün kalıplarını otomatik çıkarma henüz doğrulanmadı.
+
+Sıradaki teknik öncelik genel giysi belgesi ve parçaların fizik ağıyla dinamik bağlantısı. Bununla paralel olarak gerçek sosyal hesap ve izin izolasyonu geliştirilebilir.
+
+Ürün estetiği, ilk kullanıcı deneyimi, lisans ve nihai yol haritası henüz kararlaştırılmadı.

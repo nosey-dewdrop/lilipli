@@ -60,3 +60,4 @@ dl{padding:9px 0;margin:10px 0;gap:5px}
 #message{margin:8px 0}
 #pen.active{background:#145b4e;padding:3px 8px;color:white;border-radius:6px}
 #pattern polyline{fill:none;stroke:#bf4620;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#pattern text,#pattern circle{pointer-events:none}

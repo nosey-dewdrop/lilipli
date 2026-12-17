@@ -93,3 +93,13 @@ node tests/wasm.mjs target/lilipli.wasm target/release/lilipli
 ```
 
 Tarayıcıda `const solve = await createEngine(await (await fetch("lilipli.wasm")).arrayBuffer())` sonrasında `solve(55, 80, "firm")` kullanılır. Hesap eşzamanlıdır. Arayüzde kullanım için ayrı bir Worker önerilir. Atölye hâlen sunucudaki yerel CLI’ı kullanır. iOS ve simülatör için statik kütüphane derlendi. Cihazda denenmedi.
+
+## Yüzey ve kayıt sınamaları
+
+```sh
+node tests/surface.mjs
+python3 tests/records.py
+EXTENDED=1 tests/run ../lilipli-genis-01
+```
+
+Son komut üretim kurulumunu ve boş bir çıktı yolu gerektirir. Gerçek motoru ve Chromium’u yeniden başlatır. [390 px](screenshots/phone.png) ve [820 px](screenshots/tablet.png) görüntüleri Chromium’da boyut ve kalem basıncı benzetimiyle alındı. Apple Pencil ve Safari henüz sınanmadı.

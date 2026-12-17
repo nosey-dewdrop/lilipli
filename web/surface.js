@@ -50,7 +50,7 @@ export function fromPattern(mesh,panel,x,y){
       const det=dx*ey-dy*ex
       const s=((x-a[0])*ey-(y-a[1])*ex)/det
       const t=((y-a[1])*dx-(x-a[0])*dy)/det
-      if(s>=0&&t>=0&&s+t<=1)return {face,weights:[1-s-t,s,t]}
+      if(s>=-1e-10&&t>=-1e-10&&s+t<=1+1e-10)return {face,weights:[1-s-t,s,t]}
     }
   }
   return null

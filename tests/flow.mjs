@@ -221,6 +221,35 @@ try{
     assert.deepEqual(read(6).lines,v.lines)
     assert.equal(read(6).source,v.checksum)
     await shot('imported')
+    const beforePin=await evaluate('document.querySelector("canvas").toDataURL()')
+    const [px,py]=await evaluate(`(()=>{
+      const svg=document.querySelector('[data-panel="front"]')
+      const pt=new DOMPoint(0,304).matrixTransform(svg.getScreenCTM())
+      return [pt.x,pt.y]
+    })()`)
+    await mouse('mousePressed',px,py,1)
+    await mouse('mouseReleased',px,py)
+    await until('document.querySelectorAll("polyline").length===2')
+    await wait(120)
+    assert.notEqual(await evaluate('document.querySelector("canvas").toDataURL()'),beforePin)
+    await click('#pen')
+    const [cx,cy]=await evaluate('(()=>{let r=document.querySelector("canvas").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()')
+    for(const [type,force,dx] of [['mousePressed',.2,0],['mouseMoved',.8,15],['mouseReleased',0,15]]){
+      await cdp('Input.dispatchMouseEvent',{type,force,x:cx+dx,y:cy+24,pointerType:'pen',button:'left',buttons:force?1:0,clickCount:1})
+    }
+    await click('#save');await visible(55,7)
+    const guides=read(7).lines
+    assert.equal(guides[1].panel,'front')
+    assert(Math.abs(guides[1].points[0][0]-.5)<.01)
+    assert(Math.abs(guides[1].points[0][1]-.476)<.01)
+    assert(guides[2].points.some(pt=>pt[2]>.75)&&guides[2].points.some(pt=>pt[2]<.25))
+    for(const [width,height] of [[820,1180],[390,844]]){
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true})
+      await wait(200)
+      assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'))
+      await shot('viewport-'+width)
+    }
+    record('PASS reverse pattern pick, pen pressure and tablet/phone viewport widths')
     record('PASS grade, fabric, stripe, stroke, undo, redo, favorites, export, restart, remesh, import')
   }
   assert.deepEqual(errors,[])

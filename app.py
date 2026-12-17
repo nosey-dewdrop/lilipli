@@ -83,6 +83,12 @@ def compute(cm,body=0,fabric='soft',**opts):
     if obj['spec']['body_cm']!=body or obj['spec']['fabric']!=fabric:
         raise RuntimeError('Model parameter mismatch')
     obj.update({'print':recipe['print'],'lines':recipe['lines']})
+    if any(l.get('cut') for l in recipe['lines']):
+        try:
+            from panels import cuts
+        except ImportError:
+            raise ValueError('Çizgiden kesim için ./setup-export kurun.')
+        obj['cuts']=cuts(obj)
     return dict(obj,cm=cm,engine=key,unit='m',avatarId='lilipli-form-v1')
 
 def restore(packet,credit=None):

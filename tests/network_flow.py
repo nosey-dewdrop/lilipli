@@ -41,6 +41,11 @@ def check(folder):
         first=a('open')
         sample=json.loads((root/'examples/stripe.json').read_bytes())
         v=a('import',packet=sample)
+        if os.getenv('WITH_CUT'):
+            recipe=sample['recipe']
+            recipe['lines'][0]['cut']=True
+            draft=a('solve',cm=55,parent=v['version'],recipe=recipe)
+            v=a('save',cm=55,parent=v['version'],token=draft['token'])
         key=publish(a,v,'Çizgili',remix=True)
         secret=edit(a,v,67)
         hidden=publish(a,secret,'Saklı',visibility='private',remix=True)
@@ -61,12 +66,14 @@ def check(folder):
         copy=b('remix',id=key)
         for k in ('spec','template','cloth','print','lines'):
             assert copy[k]==v[k],k
-        assert copy['sourceVersion']==2 and copy['source']==v['checksum']
-        assert copy['credit']==dict(author='ada',source=v['checksum'],post=key,version=2)
+        if os.getenv('WITH_CUT'):
+            assert copy['cuts']==v['cuts']
+        assert copy['sourceVersion']==v['version'] and copy['source']==v['checksum']
+        assert copy['credit']==dict(author='ada',source=v['checksum'],post=key,version=v['version'])
         new=edit(b,copy,59)
         derived=publish(b,new,'Kendi yorumum',remix=True)
         assert a('preview',id=derived)['credit']==copy['credit']
-        assert a('open',version=2)==v and a('open',version=3)==secret
+        assert a('open',version=v['version'])==v and a('open',version=secret['version'])==secret
         assert a('discover')[0]['author']=='deniz'
         assert b('discover')[0]['author']=='ada'
         order=Network(folder/'network.sqlite','deniz')
@@ -79,7 +86,7 @@ def check(folder):
         assert b('download',id=plain)['version']==1
     with editor('deniz',folder) as b:
         assert b('open')==new
-        assert b('discover',collection='yaz')[0]['version']==2
+        assert b('discover',collection='yaz')[0]['version']==v['version']
         assert b('download',id=derived)['credit']==copy['credit']
         assert b('open',version=copy['version'])==copy
         assert edit(b,new,62)['credit']==copy['credit']

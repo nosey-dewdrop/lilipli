@@ -51,6 +51,9 @@ def check_template(doc):
 def cut_plan(doc, centre=False):
     check_template(doc)
     source = doc['template']
+    if any(line.get('cut') for line in doc.get('lines',[])):
+        if centre:raise ValueError('Çizgiden kesimle orta dikiş birlikte kullanılamıyor.')
+        return from_strokes(doc)
     if not centre:
         return source
     panels, marks, joins = [], [], []
@@ -87,3 +90,31 @@ def cut_plan(doc, centre=False):
     chains = [[chain(a),chain(b)] for a,b in source['seams']]
     chains.extend([[[a],[b]] for a,b in (j['pair'] for j in joins)])
     return dict(panels=panels,notches=marks,seams=source['seams'],chains=chains,joins=joins)
+
+
+def from_strokes(doc):
+    from panels import cuts
+    split_by=cuts(doc)
+    source=doc['template']
+    panels,marks=[],[]
+    for p in source['panels']:
+        pid=p['id']
+        children=split_by[pid]['panels'] if pid in split_by else [p]
+        panels.extend(children)
+        for m in source['notches']:
+            edge=m['edge'].split('.')
+            if edge[0]!=pid:continue
+            for child in children:
+                if Polygon(child['points']).boundary.distance(Point(m['point_m']))<1e-8:
+                    marks.append(dict(m,edge=child['id']+'.'+edge[1]))
+    def chain(edge):
+        pid,side=edge.split('.')
+        if pid not in split_by:return [edge]
+        names=[pid+'-upper',pid+'-lower']
+        if side=='waist':names=names[:1]
+        elif side=='left':names.reverse()
+        return [name+'.'+side for name in names]
+    pairs=[[chain(a),chain(b)] for a,b in source['seams']]
+    joins=[entry['join'] for entry in split_by.values()]
+    pairs.extend([[[a],[b]] for a,b in (j['pair'] for j in joins)])
+    return dict(panels=panels,notches=marks,seams=source['seams'],chains=pairs,joins=joins)

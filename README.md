@@ -10,7 +10,7 @@ Kalıptaki küçük halkalar dört çift hizalama çentiğini gösterir. İkisi 
 
 [![80 cm vücut beli, 55 cm etek, çizgili kumaş ve yüzey çizgisi](screenshots/graded.png)](screenshots/graded.png)
 
-**Çiz** ile kumaş üzerinde çizgi çiz. İz, kalıpta ve 3D’de görünür. Kalıba tıklayarak kumaşa bir nokta ekleyebilirsin. Panel ve yerel koordinatlar kayıtta korunur. Bu izler yardımcı işarettir, kalıbı bölmez ve kesim paketine eklenmez. **Geri al** ve **Yinele** kaydetmeden önceki değişiklikler içindir.
+**Çiz** ile kumaş üzerinde çizgi çiz. İz, kalıpta ve 3D’de görünür. Kalıba tıklayarak kumaşa bir nokta ekleyebilirsin. Panel ve yerel koordinatlar kayıtta korunur. İzler varsayılan olarak yardımcı işarettir. Kesime dönüştürmek için aşağıdaki İzi kes adımını kullan. **Geri al** ve **Yinele** kaydetmeden önceki değişiklikler içindir.
 
 **Tasarımı indir** ile alınan küçük JSON, **Tasarım aç** ile yeniden hesaplanır. Kaynak sürüm özeti korunur. Dosyadaki özet bozulmayı yakalar, yazarlık kanıtı değildir. **Favorilere ekle** ile kaydedilen sürümleri aynı yerel atölyede bulabilirsin. [SQLite kataloğu](shelf.py) güvenilen bir çağıranla okuma ve remix izinlerini sınar. Kimlik doğrulama, uzaktan paylaşım ve ödeme yoktur.
 
@@ -159,3 +159,15 @@ Aynı klonda iki terminalde ayrı ayrı çalıştır.
 [Keşfet görünümü](screenshots/discover.png) için Ada profilinde tasarıma ad ver. **Yerel ağ** ve **Kopyaya izin ver** seçip **Sürümü paylaş** düğmesine bas. Deniz profilinde **Ara** ile güncelle. **Gardıroba ekle**, **Takip et**, **Kopyamı aç** seçeneklerini dene. Yeni boyu kaydedince kaynak atfı görünür. **Yalnız ben** seçeneği yerel profilin özel kaydıdır.
 
 `SOCIAL=1 tests/run ../lilipli-sosyal-01` iki profilin tarayıcı kontrollerini sınar. Keşfet çizimi kayıtlı ağın önden dış sınırını küçültür. Görsel bir önizlemedir, ölçü almak için kullanma.
+
+## Yüzeyden dikişe
+
+[Çizgi ve kalıp](screenshots/cut.png) · `./setup-export` gerekir. **Tasarım aç** ile `examples/stripe.json` dosyasını seç. **İzi kes** son çizgiyi panel boyunca iki yana uzatır. **Geri al**, **Yinele**, **Yeni sürüm kaydet** ve **PDF + DXF + SVG** ile dene. Kaydedilmiş kesimde **İze dön** ile tekrar yardımcı çizgiye çevirebilirsin.
+
+[panels.py](panels.py) içindeki `transverse(panel, grid, points)` metre cinsinden panel ve malzeme ızgarasını alır. Soldan sağa veya ters yönde tek değerli bir çizgiyi ızgara sütunlarında örnekler. İki uç sabit bağıl yükseklikte kenarlara uzar. Genişliğin en az %15’ini çiz ve en üst ve alt %5’ten kaçın. Her parçada tek kesim desteklenir. Bu üretim değişikliği parça kimliklerini, çentikleri ve dikiş zincirlerini günceller. Temel ağ korunur. GLB ve dökümde yeni dikişin sertliği modellenmez.
+
+```sh
+.venv/bin/python tests/panel_cut.py
+WITH_CUT=1 python3 tests/network_flow.py
+EXTENDED=1 SOCIAL=1 tests/run ../lilipli-kesim-01
+```

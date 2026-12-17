@@ -39,11 +39,13 @@ function mark(hit){
   document.querySelector('[data-panel="'+panel+'"]').parentNode.append(pin)
 }
 function paint(){
-  view.lines(lines)
+  const shown=lines.map(l=>l.cut&&current.cuts?.[l.panel]?{...l,points:current.cuts[l.panel].uv}:l)
+  view.lines(shown)
   $('pattern').querySelectorAll('polyline').forEach(p=>p.remove())
-  lines.forEach(l=>{
+  shown.forEach(l=>{
     const p=document.createElementNS('http://www.w3.org/2000/svg','polyline')
     const pts=l.points.map(uv=>sample(current.cloth,l.panel,uv).map(v=>1000*v).join(','))
+    if(l.cut)p.classList.add('seam')
     p.setAttribute('points',pts.length===1?pts[0]+' '+pts[0]:pts.join(' '))
     document.querySelector('[data-panel="'+l.panel+'"]').parentNode.append(p)
   })
@@ -105,10 +107,19 @@ function pattern(doc){
   url=URL.createObjectURL(new Blob([data],{type:'image/svg+xml'}))
   $('download').href=url
   $('download').download='lilipli-'+doc.cm+'cm-'+(doc.version||'taslak')+'.svg'
-  $('download').hidden=false
+  $('download').hidden=!!doc.cuts
   $('belt').textContent=Math.round(doc.spec.waist_m*100)+' cm'
   $('ratio').textContent=Math.round(100*doc.template.hem_m)+' cm'
   $('info').textContent=doc.template.panels.length+' parça · '+doc.template.seams.length+' dikiş'+(doc.template.notches?' · 4 çentik çifti':'')+' · Paysız'
+}
+$('cut').onclick=()=>{
+  const last=lines.at(-1)
+  if(!last||!current)return
+  remember(recipe())
+  future=[]
+  if(last.cut)delete last.cut
+  else last.cut=true
+  solve()
 }
 function controls(busy){
   input.disabled=busy||!baseline
@@ -119,6 +130,10 @@ function controls(busy){
   $('undo').disabled=busy||!history.length
   $('redo').disabled=busy||!future.length
   $('pen').disabled=busy||!current
+  $('cut').disabled=busy||!current||!lines.length
+  $('cut').textContent=lines.at(-1)?.cut?'İze dön':'İzi kes'
+  $('centre').disabled=!!current?.cuts
+  if(current?.cuts)$('centre').checked=false
   $('load').disabled=busy
   if(busy){select.hidden=true;$('open').setAttribute('aria-expanded',false)}
   $('open').disabled=busy
@@ -162,6 +177,10 @@ async function request(path,body){
     set(settings(d))
     view.show(d)
     pattern(d)
+    if(d.cuts){
+      const ids=Object.values(d.cuts).flatMap(x=>x.panels.map(p=>p.id))
+      $('info').textContent=(d.template.panels.length+ids.length/2)+' parça · '+ids.join(' + ')
+    }
     current=d
     paint()
     if(d.version)baseline=d

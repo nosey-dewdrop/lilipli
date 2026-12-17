@@ -70,3 +70,6 @@ dl{padding:9px 0;margin:10px 0;gap:5px}
 .files label{display:flex;align-items:center;font-size:14px;gap:6px}
 .files input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
 #posts canvas{position:static;float:left;width:100px;height:90px;cursor:default;margin-right:10px}
+#pattern polyline.seam{stroke:#102f33;stroke-dasharray:18 9}
+.tools{flex-wrap:wrap}
+.tools button{width:auto;flex:1;padding-inline:3px}

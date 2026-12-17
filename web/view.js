@@ -78,7 +78,7 @@ export function viewport(canvas,onPick,onDraw){
     ctx.putImageData(image,0,0)
     for(const line of doc.lines||[]){
       let prev=null
-      ctx.strokeStyle='#c13c1d'
+      ctx.strokeStyle=line.cut?'#102f33':'#c13c1d'
       ctx.lineCap='round'
       for(const point of line.points){
         const [x,y,z]=sample(doc.cloth,line.panel,point,pick.projected)

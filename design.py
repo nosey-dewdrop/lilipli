@@ -22,7 +22,7 @@ def validate(recipe):
     if type(lines)!=list or len(lines)>64:
         raise ValueError('En fazla 64 çizgi kaydedilebilir.')
     for line in lines:
-        if not isinstance(line,dict) or set(line)!={'panel','points'} or line['panel'] not in ('front','back'):
+        if not isinstance(line,dict) or set(line)-{'cut'}!={'panel','points'} or type(line.get('cut',False))!=bool or line['panel'] not in ('front','back'):
             raise ValueError('Çizginin parçası tanınmıyor.')
         pts=line['points']
         if type(pts)!=list or not 1<=len(pts)<=512:

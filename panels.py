@@ -26,7 +26,7 @@ def divide(panel,path):
     if abs(common.length-LineString(path).length)>1e-7:
         raise ValueError('Dikiş sınırla uyuşmuyor.')
     name=panel['id']
-    children=[dict(id=name+suffix,points=list(p.exterior.coords)[:-1])
+    children=[dict(id=name+suffix,points=[list(xy) for xy in p.exterior.coords[:-1]])
               for p,suffix in zip(parts,('-upper','-lower'))]
     return dict(parent=name,panels=children,join=dict(
         pair=[child['id']+'.cut' for child in children],reverse=True,

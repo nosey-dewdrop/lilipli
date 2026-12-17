@@ -1,5 +1,7 @@
 # Lilipli
 
+[Atölye](#çalıştırma) · [İki profille Keşfet](#iki-yerel-profil) · [Çizgiden kesim](#yüzeyden-dikişe) · [Bağımsız kumaş](#bağımsız-kumaş-çözücüsü) · [Referans](#boş-sahne-ve-isteğe-bağlı-referans)
+
 A kesim bir eteğin boyunu değiştirince kalıbı ve manken üzerindeki dökümü birlikte görebilirsin. Eteği sürükleyerek döndür. Kumaşa tıkladığında seçtiğin nokta ön veya arka kalıpta işaretlenir.
 
 | 65 cm · İlk sürüm | 47 cm · İkinci sürüm |
@@ -161,6 +163,10 @@ Aynı klonda iki terminalde ayrı ayrı çalıştır.
 `SOCIAL=1 tests/run ../lilipli-sosyal-01` iki profilin tarayıcı kontrollerini sınar. Keşfet çizimi kayıtlı ağın önden dış sınırını küçültür. Görsel bir önizlemedir, ölçü almak için kullanma.
 
 ## Yüzeyden dikişe
+
+[Kesilmiş tasarım](examples/cut.json) · [Aynı sürümün beş parçalı SVG çıktısı](examples/cut.svg)
+
+`./setup-export` sonrasında **Tasarım aç** ile `examples/cut.json` dosyasını yükle. Boyu 62 cm yap ve yeni sürüm kaydet. `.venv/bin/python tests/transfer.py` eski SVG’yi yeniden üretir, ölçüsüyle geometrisi uyuşmayan paketi reddeder ve ilk kaydı koruyarak boyu değiştirir.
 
 [Çizgi ve kalıp](screenshots/cut.png) · `./setup-export` gerekir. **Tasarım aç** ile `examples/stripe.json` dosyasını seç. **İzi kes** son çizgiyi panel boyunca iki yana uzatır. **Geri al**, **Yinele**, **Yeni sürüm kaydet** ve **PDF + DXF + SVG** ile dene. Kaydedilmiş kesimde **İze dön** ile tekrar yardımcı çizgiye çevirebilirsin.
 

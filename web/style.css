@@ -46,3 +46,4 @@ dd{margin:0;text-align:right}
 #versions{position:absolute;top:calc(100% + 6px);right:0;min-width:160px;background:white;padding:6px;border-radius:10px;border:1px solid var(--line);box-shadow:0 6px 26px #14222326;z-index:3;max-height:55vh;overflow:auto}
 #versions button{display:block;width:100%;border:0;text-align:left}
 #versions button:hover{background:#e2eee8}
+#pattern .notch{fill:#fff;stroke:#156456;stroke-width:6}

@@ -6,6 +6,8 @@ A kesim bir eteğin boyunu değiştirince kalıbı ve manken üzerindeki döküm
 | --- | --- |
 | [![65 cm etek ve kalıbı](screenshots/before.png)](screenshots/before.png) | [![47 cm etek ve kalıbı](screenshots/after.png)](screenshots/after.png) |
 
+Kalıptaki küçük halkalar dört çift hizalama çentiğini gösterir. İkisi etek yanlarını, ikisi kemer ile eteğin orta noktalarını eşler. SVG’ye de aktarılırlar.
+
 ## Çalıştırma
 
 Rust 2024 destekli kararlı Rust ve Cargo, Python 3.9+ ve modern bir tarayıcı gerekir. macOS üzerinde denendi.
@@ -30,6 +32,8 @@ python3 tests/geometry.py
 ```
 
 Rust API’si `lilipli::skirt(55)` ve CLI aynı hesabı kullanır. [Kalıp](src/pattern.rs), [dikiş](src/sewing.rs), [manken](src/form.rs), [kumaş](src/physics.rs) ve [görüntüleme](web/view.js) ayrı modüllerdir.
+
+[Dikiş eşleme modülü](src/matching.rs) iki kenar zincirinin uzunluklarını, büzgü oranını ve bolluğu metre cinsinden ölçer. Çentikleri eşlerken kenar yönünü hesaba katar. Örnek etekte oran 1, bolluk 0 ve geometrik eşleme toleransı 0,1 mm’dir.
 
 Tarayıcı testi için Node.js 22 ve Chrome veya Chromium gerekir. Gerekirse `CHROME` değişkenine tarayıcının çalıştırılabilir dosyasını ver. `tests/run ../lilipli-test-01` yeni bir çıktı dizininde kayıt, yeniden açma, ikinci düzenleme ve hatalı giriş davranışını sınar.
 

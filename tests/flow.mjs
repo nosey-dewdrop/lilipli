@@ -117,6 +117,7 @@ async function save(n,cm){
   await visible(cm,null)
   await click('#save')
   await visible(cm,n)
+  assert.equal(await evaluate('document.querySelectorAll("circle.notch").length'),8)
   const d=read(n)
   assert.ok(d.template.lengths_m.every(([a,b])=>Math.abs(a-b)<.0001))
   assert.ok(Math.abs(d.template.lengths_m[0][0]*100-cm)<.00001)

@@ -1,5 +1,6 @@
 // Lilipli: two annular sectors joined at the sides and a fixed two-piece belt.
 // Units are metres. Positive Y is up, the front of the form faces positive Z.
+pub mod matching;
 mod sewing;
 mod pattern;
 mod form;
@@ -16,6 +17,9 @@ pub fn skirt(cm:u32)->Result<String, &'static str> {
         return Err("Kemer altından boy 40–75 cm arasında tam sayı olmalı.");
     }
     let h=cm as f64/100.;
+    let piece=outline(h);
+    let belt=[[0.,0.],[W,0.],[W,BAND],[0.,BAND]];
+    let seams=sewing::audit(&piece,&belt)?;
     let (verts,rows,strain)=solve(h);
     let points:Vec<_>=verts.iter().map(|v|v.array()).collect();
     let tris=faces(rows);
@@ -23,9 +27,6 @@ pub fn skirt(cm:u32)->Result<String, &'static str> {
     let waist=2.*W;
     let dt=physics::DT;
     let hem_y=verts[rows*N..].iter().map(|v|v.1).sum::<f64>()/N as f64;
-    let piece=outline(h);
-    let belt=[[0.,0.],[W,0.],[W,BAND],[0.,BAND]];
-    let seams=sewing::audit(&piece,&belt)?;
     let form=lathe(FORM);
     let stand=lathe(&[(0.,0.15,0.15),(0.018,0.15,0.15),(0.035,0.09,0.09),
         (0.045,0.016,0.016),(0.73,0.016,0.016),(0.735,0.158,0.113)]);

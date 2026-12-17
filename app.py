@@ -92,7 +92,12 @@ def request(route,body):
         validate(cm)
         if route=='/solve':
             if original['engine'] != fingerprint():
-                raise ValueError('Motor veya manken sürümü değişti. Aynı kurulumla açın.')
+                # Earlier snapshots have no alignment marks. Keep them immutable.
+                rebuilt = compute(original['cm'])
+                if any(original[k] != rebuilt[k] for k in ('spec','avatar','band','cloth')) or any(
+                    original['template'][k] != rebuilt['template'][k] for k in ('panels','seams')
+                ):
+                    raise ValueError('Kayıt bu motorla aynı geometriyi üretmiyor.')
             data = compute(cm)
             if data['template']['seams'] != original['template']['seams'] or \
                 data['template']['panels'][:2] != original['template']['panels'][:2]:

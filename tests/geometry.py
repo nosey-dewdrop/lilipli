@@ -17,3 +17,12 @@ for cm in range(40,76):
     assert all(abs(a-b)<.0001 for a,b in d['template']['lengths_m'])
     assert abs(d['template']['lengths_m'][0][0]*100-cm)<1e-6
     print(cm,y,d['simulation']['maxStrain'],flush=True)
+    marks={m['edge']:m for m in d['template']['notches']}
+    assert len(marks)==8
+    for side in ('front','back'):
+        for edge in ('right','left'):
+            mark=marks[side+'.'+edge]
+            points=next(p['points'] for p in d['template']['panels'] if p['id']==side)
+            top=points[0 if edge=='left' else cols//2]
+            assert abs(math.dist(top,mark['point_m'])-cm/300)<1e-8
+        assert abs(marks['band-'+side+'.bottom']['offset_m']-0.205)<1e-8

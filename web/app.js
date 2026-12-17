@@ -37,10 +37,15 @@ function pattern(doc){
     const x=i<2?360+i*850:950, y=[140,140,365,1260][i]
     const coords=points.map(([a,b])=>[a*1000,b*1000].join(',')).join(' ')
     const poly='<polygon data-panel="'+id+'" points="'+coords+'"/>'
-    paths+='<g transform="translate('+x+' '+y+')">'+poly+
+    const marks=(doc.template.notches||[]).filter(m=>m.edge.split('.')[0]===id)
+    const circles=r=>marks.map(m=>{
+      const [x,y]=m.point_m
+      return '<circle class="notch" cx="'+x*1000+'" cy="'+y*1000+'" r="'+r+'"/>'
+    }).join('')
+    paths+='<g transform="translate('+x+' '+y+')">'+poly+circles(14)+
       '<text x="'+(i<2?205:0)+'" y="'+(i<2?-40:220)+'">'+labels[i]+'</text>'+
       (i>=2?'<text x="0" y="304">'+doc.cm+' cm</text>':'')+'</g>'
-    sheet+='<g transform="translate('+x+' '+y+')">'+poly+'</g>'
+    sheet+='<g transform="translate('+x+' '+y+')">'+poly+circles(1.5)+'</g>'
   })
   svg.innerHTML=paths
   svg.dataset.cm=doc.cm
@@ -51,7 +56,7 @@ function pattern(doc){
   $('download').download='lilipli-'+doc.cm+'cm-'+(doc.version||'taslak')+'.svg'
   $('download').hidden=false
   $('ratio').textContent=Math.round(100*doc.template.hem_m)+' cm'
-  $('info').textContent=doc.template.panels.length+' parça · '+doc.template.seams.length+' dikiş · Paysız'
+  $('info').textContent=doc.template.panels.length+' parça · '+doc.template.seams.length+' dikiş'+(doc.template.notches?' · 4 çentik çifti':'')+' · Paysız'
 }
 function controls(busy){
   input.disabled=busy||!baseline

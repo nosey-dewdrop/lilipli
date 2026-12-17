@@ -39,7 +39,9 @@ impl Link {
     }
 }
 
-pub fn solve(h:f64)->(Vec<V>,usize,f64) {
+pub fn solve(h:f64,w:f64,profile:&[(f64,f64,f64)],stiff:bool)->(Vec<V>,usize,f64) {
+    let (shear, bend, damp) = if stiff {(0.83,0.68,0.954)} else {(0.38,0.13,0.978)};
+    let scale = w/0.41;
     let rows=(h/0.022).ceil() as usize;
     let mut v=vec![];
     let mut links=vec![];
@@ -53,14 +55,14 @@ pub fn solve(h:f64)->(Vec<V>,usize,f64) {
             let theta=a0-0.057*(2.*a0).sin();
             let wave=0.036*(10.*theta+drop).cos()+0.009*(7.*theta).sin();
             let flare=drop*0.19+wave*(drop/h).sqrt();
-            v.push(V((0.145+flare)*theta.sin(),WAIST-drop*0.96,(0.115+flare)*theta.cos()));
+            v.push(V((0.145*scale+flare)*theta.sin(),WAIST-drop*0.96,(0.115*scale+flare)*theta.cos()));
             // The two side stitches are welded by sharing column 0 and N/2.
             // Horizontal, warp, shear and weak second-neighbour constraints.
-            for (di,dj,k) in [(1,0,0.94),(0,1,1.),(1,1,0.38),(-1,1,0.38),(2,0,0.13),(0,2,0.12)] {
+            for (di,dj,k) in [(1,0,0.94),(0,1,1.),(1,1,shear),(-1,1,shear),(2,0,bend),(0,2,bend-0.01)] {
                 if j+dj>rows {continue;}
                 let b=idx(j+dj,(i as i32+N as i32+di) as usize);
-                let x=pattern(0.,drop);
-                let y=pattern(di as f64*du,drop+dj as f64*step);
+                let x=pattern(0.,drop,w);
+                let y=pattern(di as f64*du,drop+dj as f64*step,w);
                 links.push(Link{a,b,length:(x[0]-y[0]).hypot(x[1]-y[1]),k});
             }
         }
@@ -69,13 +71,13 @@ pub fn solve(h:f64)->(Vec<V>,usize,f64) {
     for _ in 0..STEPS {
         for i in N..v.len() {
             let now=v[i];
-            v[i]=now+(now-prev[i])*0.978+V(0.,-9.81*DT*DT,0.);
+            v[i]=now+(now-prev[i])*damp+V(0.,-9.81*DT*DT,0.);
             prev[i]=now;
         }
         for pass in 0..16 {
             if pass%2==0 { for l in &links {l.relax(&mut v);} }
             else { for l in links.iter().rev() {l.relax(&mut v);} }
-            for p in &mut v[N..] {collide(p);}
+            for p in &mut v[N..] {collide(p,profile);}
         }
     }
     let err=links.iter().filter(|l|l.k>0.9)

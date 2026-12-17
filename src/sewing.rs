@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn rejects_displaced_side() {
         let belt=[[0.,0.],[W,0.],[W,BAND],[0.,BAND]];
-        let mut p=outline(0.65);
+        let mut p=outline(0.65,W);
         assert!(audit(&p,&belt).is_ok());
         p[N/2+1][1]+=0.01;
         assert!(audit(&p,&belt).is_err());

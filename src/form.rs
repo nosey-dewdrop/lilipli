@@ -20,8 +20,8 @@ pub fn lathe(profile:&[(f64,f64,f64)])->String {
     let verts:Vec<_>=profile.iter().rev().flat_map(|&(y,x,z)|ring(y,x,z)).collect();
     format!(r#"{{"vertices":{verts:?},"faces":{:?}}}"#,faces(profile.len()-1))
 }
-pub fn collide(p:&mut V) {
-    for pair in FORM.windows(2) {
+pub fn collide(p:&mut V,profile:&[(f64,f64,f64)]) {
+    for pair in profile.windows(2) {
         let (y,x,z)=pair[0];
         let (yy,xx,zz)=pair[1];
         if p.1<y || p.1>yy { continue; }
@@ -32,4 +32,21 @@ pub fn collide(p:&mut V) {
         if d<1. && d>1e-10 {p.0/=d; p.2/=d;}
         break;
     }
+}
+
+// Grade the waist cross-section at 1.05 m, tapering the adjustment toward
+// the bust and hips. This is a geometric dress form, not a population model.
+pub fn grade(cm: u32) -> Vec<(f64, f64, f64)> {
+    if cm == 0 { return FORM.to_vec(); }
+    let ring0 = ring(1.05, 0.127, 0.096);
+    let perimeter:f64 = (0..N).map(|i| {
+        let (p,q) = (ring0[i],ring0[(i+1)%N]);
+        (p[0]-q[0]).hypot(p[2]-q[2])
+    }).sum();
+    let ratio = cm as f64 / 100. / perimeter;
+    FORM.iter().map(|&(y,x,z)| {
+        let blend = (1. - ((y-1.07).abs()-0.02).max(0.)/0.18).max(0.);
+        let scale = 1. + (ratio-1.)*blend;
+        (y, x*scale, z*scale)
+    }).collect()
 }

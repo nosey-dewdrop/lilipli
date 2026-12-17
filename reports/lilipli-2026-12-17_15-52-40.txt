@@ -1,0 +1,95 @@
+Lilipli / Astra · Wander · 17 Aralık 2026
+
+Ön çalışma · 68,80 sn · Terzi ve ARAP
+Kesintisiz kayıt https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-front.mp4
+Düzenlenebilir tasarım https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-front.json
+Ölçülü kalıp https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-front.zip
+Doğrudan 1:1 kalıp https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-front.svg
+
+Sırt çalışması · 63,76 sn · Anny kesitleri ve LSCM
+Kesintisiz kayıt https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-back.mp4
+Düzenlenebilir tasarım https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-back.json
+Ölçülü kalıp https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-back.zip
+Doğrudan 1:1 kalıp https://raw.githubusercontent.com/nosey-dewdrop/lilipli/8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080/examples/wander-back.svg
+
+Bugün kendi çiziminle yapabileceklerin
+
+Boş atölyede Terzi veya Anny seç. Omuz düğmesi yukarıdan bakar. 3D kalemle iki nokta koy, Son kenarı eğ ile bir kavis ekle, dönerek devam et. Komşu alanlarda aynı sınırın uçlarına dokun. Alanı kapat, Kalıba aç. Sapma yüksekse turuncu noktayı kontrol et. Bölme açısı ve konumunu seç, Böl ve tekrar Kalıba aç. Mavi işaret eski noktadaki değişimi gösterir. Dikiş farkında Yedir kararını sen verirsin. 2D’deki eğri, özgün kalıp koordinatlarına bağlı 3D kumaşı değiştirir. İğne, çekiş ve simülasyon ölçüleri yeniden yazmaz.
+
+Mevcut web atölyesi Wander prototipi. Ürün, görsel tasarım, platform seçimi ve aşamadan çıkış kararı açık. Eski dönel gövde ve mankensiz yol korunuyor.
+
+Kod ve tekrar
+
+Doğrulanan çalışma ağacı https://github.com/nosey-dewdrop/lilipli/tree/66cf6206527019ebf9d9661882fabef7e97a0fc7
+Atölye ve motor 25a8ce5e32cbd23de7c3388ced5c3c2494cc9526
+Kayıt ve örnekler 8d9760d2e40ffa64f0ccdc42dc174ce4f70bc080
+Son test ve README 66cf6206527019ebf9d9661882fabef7e97a0fc7
+
+Depo kökünden
+./setup-export
+./launch --actor ada --port 8765
+
+Tarayıcıda http://127.0.0.1:8765/ adresini aç. Sunucu SSH makinesindeyse kendi bilgisayarından mevcut SSH hedefinle ssh -N -L 8765:127.0.0.1:8765 SSH_HEDEFI kullan. Aynı tasarımı incelemek için Aç · JSON / ZIP ile önce JSON’u, sonra eşleşen ZIP’i seç. Ön çalışmada Yüzey 1, Kenar 3. Sırtta Yüzey 1, Kenar 1.
+
+Arayüzden bağımsız tekrar
+cargo build --offline --locked --release
+.venv/bin/python tests/wander.py examples/wander-front.json examples/wander-back.json
+.venv/bin/python production.py examples/wander-front.json yeniden.zip
+
+Çıktı dosyası yeni olmalı. Yeni arayüz Python workshop.operate(design, op) çağrısıyla aynı belge, üçgen ağ ve hata önizlemesini alabilir. Girdi birimi mm, Y aşağı. Kalem koordinatları yüzey indisleridir. Yüzey noktaları üçgen ve barisentrik ağırlıkla saklanır. tests/wander.py içindeki region_test ve step işlevleri açınım, düzeltme ve Rust CLI için çalıştırılabilir örnektir. Yerel Rust süreci lilipli --step ile aynı gövde üçgenlerini tüketir. Python, NumPy ve Shapely şu anda sunucu tarafındadır. WebGL tarayıcıdadır. Yerel iOS veya WASM sürümü bu yeni yol için denenmedi.
+
+İsteğe bağlı LSCM ve tarayıcı sınaması
+uv pip install --python .venv/bin/python --only-binary=:all: --no-deps scipy==1.18.1 libigl==2.6.3
+.venv/bin/python tests/wander.py --igl examples/wander-front.json examples/wander-back.json
+.venv/bin/python tests/wander.py --bench tailor-1 lscm
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python tests/atelier.py on-kontrol --form --video
+.venv/bin/python tests/atelier.py sirt-kontrol --form --alt --igl --video
+.venv/bin/python tests/atelier.py acilar --views
+.venv/bin/python tests/touch.py dokunma
+
+Tarayıcı testlerinde her seferinde yeni çıktı adı kullan. Kayıtlar Playwright ile normal kontrollerden, birer tarayıcı sekmesinde alındı. WebM ve dönüştürülen MP4’lerin tamamı çözüldü. Kare sayıları 1.720 ve 1.594. Ekran görüntüleri ve kayıtlardan örnek kareler incelendi. İki tasarım sıfırdan çizildi. İlkinde üç parça ve iki dikiş, ikincisinde bağımsız beş kenarlı tek parça var. Ön çalışmada 3D kesip dikme ile 19 bağ 28’e çıktı. Yeni dikişi sökünce 23 kaldı. Kesim ve söküm geri alındı, son paket üç parçalı sürümden üretildi.
+
+Kaynak ve karşılaştırma
+
+• Lilipli dressform.py ve web/space.js. Dönel profil yerine 36 × 48 örnekli özgün, dönel olmayan gövde, yüzey ışın kesişimi, periyodik koordinat ve üçgen düzeyinde serbest sınır ARAP. Çözgünün sıfır kabul edildiği eski yaklaşım yeni gövdeye uygulanmadı. Açınımın metriği üç boyutlu kenarlardan geliyor. Bolluk sonradan uygulanır.
+• Garment Flattening 594cb51, metrics.cpp. Çözgü ve atkı boyunca ölçüm yöntemini ters deformasyon gradyanı ile bağımsız uyguladım. Oran düz kalıptan gövdeye gerinimi verecek yönde. Kayma ve alan ayrıca ölçülür. Kaynak örneğin modeli veya C++ çözücüsü taşınmadı. MIT bildirimi licenses/garment-flattening.txt içinde.
+https://github.com/CorentinDumery/garment-flattening/blob/594cb51/src/param/metrics.cpp
+• libigl 2.6.3 ve SciPy 1.18.1. dressform.solve isteğe bağlı olarak boundary_loop ve lscm çağırır. İki sınır noktası, yön hizalama ve yüzey alanına normalizasyon uygulanır. Değiştirilmiş harici ikili dağıtılmadı. MPL-2.0 kapsamındaki LSCM işlevi kullanıldı.
+https://pypi.org/project/libigl/2.6.3/
+• Anny 0.6.2 gerçekten çalıştırıldı. Hazır parametrik gövde modelidir. Yeni bir giysi üreten öğrenilmiş model çalıştırılmadı. anny_form.py, PyTorch 2.16.0 ve Warp 1.20.1 ile CPU üzerinde nötr MPFB2 gövdesinden 13.718 köşe ve 27.420 üçgen aldı. Kolları ayırıp gövde kesitlerini yumuşatarak 1.728 yarıçap değerine dönüştürdü. İlk alt kesit bacak aralığında kesildiği için gövde aralığı daraltıldı. İlk süreç 19,86 sn ve yaklaşık 2,50 GiB tepe bellek kullandı. Önbellekli tam tekrar 1,31 sn, 361 MiB, bunun 0,036 sn’si kesit dönüşümüydü. İki üretimde anny-1.json aynı baytları verdi. Anny seçeneği bu ölçüleri okur. Model servisinin veya paketinin çalışması gerekmez. Apache 2.0 kod ve CC0 MPFB2 verisi ayrı incelendi. Yalnız ölçüler ve bağımsız dönüştürücü depoda. SMPL-X varlığı kullanılmadı.
+https://pypi.org/project/anny/0.6.2/
+https://github.com/naver/anny/blob/8f35dc2/src/anny/data/mpfb2/LICENSE.md
+
+İsteğe bağlı ölçü üretimini Python 3.12 ile ayrı dizinde tekrarlamak için
+uv pip install --target .anny-deps --python .venv/bin/python --only-binary=:all: anny==0.6.2 torch==2.16.0 warp-lang==1.20.1
+PYTHONPATH=.anny-deps .venv/bin/python anny_form.py yeni-kesitler.json
+cmp anny-1.json yeni-kesitler.json
+
+121 üçgenlik aynı çizim koordinatlarıyla işlemci ölçümü. İlk çağrıdan sonraki 11 açınım ve ağ kurulumunun ortancası, süreç tepe belleği ve mutlak en yüksek çözgü / atkı / kayma / alan hatası
+Terzi ARAP     9,29 ms   67,03 MiB   %20,27 / %8,86 / 7,42° / %23,41
+Terzi LSCM     8,70 ms   82,95 MiB   %22,02 / %24,28 / 5,20° / %33,36
+Anny ARAP      8,71 ms   67,03 MiB   %6,26 / %6,71 / 3,28° / %6,62
+Anny LSCM      7,57 ms   82,77 MiB   %4,71 / %4,72 / 1,53° / %8,72
+Gövde değişince fiziksel yüzey de değişir. Yöntemleri aynı gövde içinde karşılaştır. ARAP varsayılan kaldı. Sırtın kendi 241 üçgeninde LSCM çözgü sapmasını %3,84’ten %2,53’e, kaymayı 2,00°’den 0,61°’ye düşürdü. En yüksek yerel alan hatası %3,72’den %4,76’ya çıktı.
+
+Yalnız kaynak incelemesi
+• FashionCraft 6742fd2 empty_project.rs ve GarmentCode d449629 connector.py, boş başlangıç ve aralık eşleme. Mevcut belge ve kesim işlemlerinin yerine ikinci bir iş akışı eklenmedi. ClothCraft 6e5bab1 ve FashionCraft ortak kökenli.
+• HOOD 9bc1076 ve ContourCraft d606432 collision.py en yakın yüz merkezini kullanıyor. PyTorch3D, CUDA eklentileri ve ayrı beden verisi gerektiren yollar bu ARM Mac’te çıkarıma alınmadı. ReMu 3cf1563 de CUDA hedefli. MIT kod izinleri ağırlık ve beden verisini kapsamış sayılmadı. Lilipli src/contact.rs üçgen üzerindeki en yakın noktayı kullanıyor.
+• SwiftTailor 59ff6cb v1.0.0 ağırlık listesi yaklaşık 9,15 GB ve CUDA araç zinciri gerekiyor. DressCode b623b60 için Hugging Face 85186a7 models/checkpoint.pth görüldü, dağıtım izni doğrulanmadı. ChatGarment 798c34a görüntü ve metinden GarmentCode üretir. Bu üçü verilen üçgenlere bağlı elle çizilmiş bir bölgenin ölçülerini koruyan açınımı sağlamadığından çalıştırılmadı. Eğitim yapılmadı.
+
+Kabul ve sınırlar
+
+Ön v2’de en sorunlu noktada çözgü −%20,26’dan −%5,08’e, atkı %1,85’ten %0,46’ya, kayma 3,70°’den 0,63°’ye ve alan farkı %23,39’dan %4,88’e indi. Bu ölçümler ilk açınımdan. Bölme açısı 90°, konum %50. Bütün parçalar üzerinden en yüksek mutlak çözgü %10,61, kayma 8,16°. Dikiş farkları 2,539 mm ve 1,170 mm. 1 mm üstündeki farklarda kullanıcı açıkça yedirme seçti. Ön deneme için ±%11 ve 9°, sırt için ±%6 ve 6° kullanıldı. İlki zor bölge ile bölünmüş halini ayıran deney bütçesi, ikincisi daha sıkı karşılaştırma ayarıdır. Bunlar kumaşın güvenli sınırları değildir. Rapor ilk açınımı ölçer, takip eden elle düzenlemelerin fiziksel uyumunu onaylamaz.
+
+120 × 80 mm eğik düzlemde en yüksek kenar hatası 5,7 × 10⁻¹⁴ mm. Üç ayrı kamera açısında dört omuz kenarının en büyük farkı 0,00011 mm altında. Piksel yuvarlamasından gelen 0,0176 mm ilk konum hatası düzeltildi. Kamera kontrol eşiği 0,01 mm. Yan taraftan başlanıp arkadan bitirilen sınır ve önceki iki örneğin paketleri açıldı.
+
+Beden teması için serbest kumaşı 16 mm içeri öteleyerek sekiz adım sınandı. Önde 1.499 örneğin 1.452’si, sırtta 938 örneğin 935’i başlangıçta gövde içindeydi. Sekiz adım sonra iki çalışmada da içeride kalan örnek sayısı sıfırdı. İlk en yüksek Z yönü girişleri 12,22 mm ve 9,71 mm. Eski dönel temas aynı zorlamada ortanca serbest düğüm mesafesini 88,64 ve 323,81 mm’ye çıkarıyordu. Yeni üçgen temasıyla 6,59 ve 6,00 mm ölçüldü. Temas düzeltmesinin yapay hız oluşturması giderildi. Kaynak tasarımlarda ayrıca 8, 128 ve son 656 / 712 adımda düğüm, kenar ortası ve üçgen merkezi örneklerinde giriş görülmedi. Örnekleme bütün yüzey için ispat değildir.
+
+Öz temas ayrı ve deneysel. Tek U katında 0,40 mm aralık 1,994–2,015 mm oldu. Hedef 2 mm, tek adımda sayısal tolerans 0,025 mm. İlk açık iş hızlı katlarda kenarların iki zaman adımı arasında birbirini geçmesini sürekli çarpışma deneyiyle sınamak. Tek yüzeyin tüm çevreyi sardığı veya çok büyük olduğu hallerde bölme gerekir.
+
+Üretim ve sosyal akış
+1:1 SVG ve DXF, A4 ve A0 PDF yeniden okundu. Ön paket 2 A4 ve 1 A0, sırt 1 A4 ve 1 A0 içerir. Dikiş ve kesim hatları, 10 mm pay, etiketler, iplik yönü, çentikler, cetvel ve sürüm doğrulandı. Pens ve kat ayrı regresyon girdilerinde kontrol edildi. SVG yuvarlama eşiği 0,0001 mm, en büyük fark 0,000068 mm altında. PDF vektörleri ve sayfalar için 0,001 mm, eğri uzunluğu girişi için 0,1 mm sınırı kullanıldı.
+
+Ada v2 kaynakları değişmedi. Deniz kopyalarının gerçek SVG dikiş çizgileri 144,34 → 156,004 mm ve 86,10 → 98,006 mm. Yerleşim sırasının yanlış parçayı seçmesi sabit kimliklerle düzeltildi. GitHub’dan geri alınan sekiz dosya bayt bayt doğrulandı. İki ayrı temiz profilde yeni düzenleme sonucu yeniden 162,000 ve 104,000 mm okundu. Özel taslağa erişim ve izinsiz kopya reddi sınandı. Gerçek çevrimiçi hesap yok. 390 × 844 ve 1024 × 768 dokunma Chromium benzetimi. Apple Pencil, gerçek iPad, iPhone, fiziksel dikim ve beden uyumu açık.

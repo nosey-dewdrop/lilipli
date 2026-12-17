@@ -2,6 +2,8 @@
 
 ## Wander · yüzey deneyi
 
+[Ölçümler, kaynaklar ve tekrar komutları · TXT](reports/lilipli-2026-12-17_15-52-40.txt)
+
 [Ön çalışma · 69 sn](examples/wander-front.mp4) · [Düzenlenebilir JSON](examples/wander-front.json) · [Kalıp ZIP](examples/wander-front.zip) · [SVG](examples/wander-front.svg)
 
 [Sırt çalışması · 64 sn](examples/wander-back.mp4) · [Düzenlenebilir JSON](examples/wander-back.json) · [Kalıp ZIP](examples/wander-back.zip) · [SVG](examples/wander-back.svg)

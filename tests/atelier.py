@@ -51,6 +51,9 @@ def verify(blob,packet):
             q=next(x for x in d['panels'] if x['id']==pid)
             assert p['count']==q['count'] and p['allowance']==q['allowance']
             assert len(p['marks'])>=3*sum(s[k][0]==pid for s in d['seams'] for k in ('a','b'))
+            if q.get('darts'):
+                assert p['darts'] and entities[pid+'_dart']
+                assert svg.find("./{*}g[@id='"+pid+"']/{*}polyline[@data-role='dart']") is not None
             dx,dy=p['offset_mm']
             actual=list(w.boundary(q).exterior.coords)
             assert len(actual)==len(p['sew'])
@@ -74,8 +77,20 @@ def verify(blob,packet):
                 for a,b in [(page.mediabox.width,width),(page.mediabox.height,height)]:
                     assert abs(float(a)*25.4/72-b)<.001
                 assert '100 mm' in page.extract_text()
+                if any(p.get('darts') for p in plan['pieces']):assert 'P1' in page.extract_text()
                 content=page.get_contents().get_data()
                 assert b'12 10 m 112 10 l' in content and b'2.834646' in content
+                paths=[]
+                for operands,op in page.get_contents().operations:
+                    if op==b'm':points=[tuple(map(float,operands))]
+                    if op==b'l':points.append(tuple(map(float,operands)))
+                    if op==b'S' and len(points)>3:paths.append(points)
+                    if op==b'S':points=[]
+                expected=[q[key] for q in plan['pieces'] for key in ('cut','sew')]
+                assert len(paths)==len(expected)
+                for src,dst in zip(expected,paths):
+                    assert len(src)==len(dst)
+                    assert max(math.dist(a,b) for a,b in zip(src,dst))<.001
         print('package',plan['tiles'],len(lengths),'seams',len(errors),'coords, max error mm',max(errors),flush=True)
         return plan
 
@@ -102,10 +117,11 @@ def run(page):
         p.click('[data-mode='+name+']');pause()
     def choose(key,index):
         p.select_option('#'+key,index=index);wait()
+    scale=1;center=400
     def screen(x,y):
         r=p.locator('#scene').bounding_box()
-        k=min(r['width']/650,r['height']/970)
-        return r['x']+r['width']/2+x*k,r['y']+r['height']/2+(y-400)*k
+        k=min(r['width']/650,r['height']/970)*scale
+        return r['x']+r['width']/2+x*k,r['y']+r['height']/2+(y-center)*k
     def board(x,y):
         r=p.locator('#map').bounding_box()
         k=min(r['width'],r['height'])/800
@@ -166,7 +182,12 @@ def run(page):
     click('right');click('right')
     for x,y in [(-61,145),(112,153),(104,260),(-54,260)]:point(screen(x,y))
     click('close3');snap('regions')
-    click('flatten');click('home');snap('flat')
+    click('flatten');click('home')
+    mode('orbit')
+    a=screen(0,400);drag(a,(a[0],a[1]+96))
+    center=400-96*970/p.locator('#scene').bounding_box()['height']
+    for _ in range(3):click('more');scale*=1.25
+    snap('flat')
     assert '2 parça · 1 dikiş' in p.inner_text('#meta')
     click('bendEdge');snap('crease')
     mode('style');point(screen(-119,213));point(screen(-28,213));snap('line')
@@ -174,6 +195,15 @@ def run(page):
     assert '3 parça' in p.inner_text('#meta')
     mode('move');drag(screen(-80,245),screen(-160,327))
     snap('separated')
+    if alt:
+        # Keep a real dart on an unsewn straight edge of the second surface.
+        choose('panel',0);choose('edge',1)
+        p.get_by_text('Pens · düz kenar').click()
+        p.fill('#intake','18');p.fill('#dartDepth','48');click('dart');snap('dart')
+        p.get_by_text('Pens · düz kenar').click()
+        choose('panel',2);click('origin')
+        p.locator('#pairs .row').last.get_by_text('Sök').click();wait()
+        assert '2 dikiş' in p.inner_text('#meta')
     if not alt:
         # Match the two new horizontal edges by their visible coordinates.
         shared=[]
@@ -198,7 +228,12 @@ def run(page):
         snap('opened');click('undo');assert '3 dikiş' in p.inner_text('#meta')
         click('redo');assert '2 dikiş' in p.inner_text('#meta')
         click('run');pause(900);click('run');snap('released')
-        click('reset')
+        click('reset');click('undo')
+        assert '3 dikiş' in p.inner_text('#meta')
+        choose('panel',2);click('origin')
+        snap('assembled')
+    choose('panel',0)
+    click('print')
     click('save');assert version(2)
     original=read('ada',2)
     stop();go(start('ada'));assert version(2)
@@ -220,12 +255,12 @@ def run(page):
     card=p.locator('article').filter(has_text='Kavis')
     card.get_by_text('Sakla').click();wait()
     card.get_by_text('Kopyamı aç').click();wait()
-    assert read('deniz',1)['design']==original['design']
+    assert read('deniz',1)['design']==original['design'] and original['design']['panels'][0]['print']
     choose('panel',0);choose('edge',0)
     old=float(p.input_value('#mm'))
     target=212 if alt else 224
     assert abs(old-target)>5
-    p.fill('#mm',str(target));click('resize')
+    p.fill('#mm',str(target));pause(850);click('resize');pause(800)
     assert abs(float(p.input_value('#mm'))-target)<.1
     click('notch');click('save');snap('remix')
     changed=read('deniz',2)
@@ -239,7 +274,8 @@ def run(page):
     piece=next(x for x in plan['pieces'] if x['id']==first['id'])
     assert abs(piece['edges'][0]['length_mm']-target)<.1
     print('edge',old,target,piece['edges'][0]['length_mm'],flush=True)
-    p.set_input_files('#upload',path);wait()
+    with p.expect_file_chooser() as picker:click('open')
+    picker.value.set_files(path);wait()
     assert abs(float(p.inner_text('#readout').split()[-2])-target)<.1
     snap('package');pause(1200);click('leave')
     post('Yeni kavis')

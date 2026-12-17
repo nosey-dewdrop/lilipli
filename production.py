@@ -56,9 +56,13 @@ def patterns(doc):
                 if q==pid:
                     for t,text in [(a,'>'),((a+b)/2,'~' if s['ease'] else ''),(b,'|')]:
                         mark(e,t,'D'+str(i)+text)
+        legs=w.darts(p)
+        for i,(a,tip,b) in enumerate(legs,1):
+            marks.extend([Point(a),Point(b)])
+            tags.extend(['P'+str(i)]*2)
         if cut.geom_type!='Polygon':raise ValueError('Kat payı geçersiz.')
         result.append(dict(id=pid,sew=line,cut=cut,triangles=constrained_delaunay_triangles(line),
-            notches=marks,info=dict(name=p['name'],count=p['count'],allowance=margin,grain_deg=p['grain'],
+            notches=marks,legs=legs,info=dict(name=p['name'],count=p['count'],allowance=margin,grain_deg=p['grain'],
             fold=fold,tags=tags,edges=[dict(id=e['id'],length_mm=lines[pid,e['id']].length,
             points=list(lines[pid,e['id']].coords)) for e in p['edges']])))
     return result,dict(seams=d['seams'],lengths_mm=lens)
@@ -133,6 +137,7 @@ def layout(doc, allowance=10, width=1500, centre=False):
             area_mm2=sew.area,triangles=len(p['triangles'].geoms),offset_mm=[dx,dy]))
         if studio:
             pieces[-1].update(p['info'])
+            if p['legs']:pieces[-1]['darts']=[list(moved(LineString(t)).coords) for t in p['legs']]
             pieces[-1]['grain']=grainline(sew,p['info']['grain_deg'])
     if not pieces:
         raise ValueError('No pieces')
@@ -152,6 +157,9 @@ def svg(plan):
         for layer,color in [('cut','#182b30'),('sew','#147969'),('grain','#666')]:
             coords=' '.join(f'{x:.4f},{y:.4f}' for x,y in p[layer])
             lines.append(f'<polyline data-role="{layer}" stroke="{color}" points="{coords}"/>')
+        for leg in p.get('darts',[]):
+            coords=' '.join(f'{x:.4f},{y:.4f}' for x,y in leg)
+            lines.append(f'<polyline data-role="dart" stroke="#984b28" stroke-dasharray="2 1" points="{coords}"/>')
         for x,y in p['marks']:
             lines.append(f'<circle cx="{x}" cy="{y}" r="1.5" stroke="black"/>')
         for (x,y),tag in zip(p['marks'],p.get('tags',[])):
@@ -174,6 +182,10 @@ def dxf(plan):
             else:
                 pts=p[key] if key=='grain' else p[key][:-1]
                 m.add_lwpolyline([(x,-y) for x,y in pts],close=key!='grain',dxfattribs=att)
+        if p.get('darts'):
+            name=p['id']+'_dart'
+            doc.layers.add(name)
+            for leg in p['darts']:m.add_lwpolyline([(x,-y) for x,y in leg],dxfattribs={'layer':name})
         if 'tags' in p:
             for (x,y),tag in zip(p['marks'],p['tags']):
                 m.add_text(tag,height=3).set_placement((x+2,2-y))
@@ -223,6 +235,11 @@ def pdf(plan,paper):
                     for point in p[key][1:]:path.lineTo(*point)
                     canvas.setDash([3,2] if key=='sew' else [])
                     canvas.drawPath(path)
+                for (x,y),(u,v),(a,b) in p.get('darts',[]):
+                    canvas.setDash([2,1])
+                    canvas.line(x,y,u,v)
+                    canvas.line(u,v,a,b)
+                    canvas.setDash([])
                 for x,y in p['marks']:canvas.circle(x,y,1.5)
                 canvas.saveState()
                 canvas.scale(1,-1)

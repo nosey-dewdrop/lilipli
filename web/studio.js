@@ -1,4 +1,4 @@
-import {Space} from './space.js'
+import {Space,weights} from './space.js'
 const $=id=>document.getElementById(id),num=id=>Number($(id).value),copy=structuredClone
 const uid=()=>'p'+crypto.randomUUID().replaceAll('-','').slice(0,12)
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(a,b,t=.5)=>a.map((x,i)=>x+t*(b[i]-x))
@@ -28,21 +28,49 @@ function stop(){running=false;epoch++;$('run').textContent='▷ Başlat'}
 async function locked(fn){
  if(busy)return
  busy=true;document.body.dataset.busy='yes'
- try{await fn()}catch(err){say(err.message,true);if(D)draw()}
+ try{await fn()}catch(err){
+  say(err.message,true)
+  const worst=/boyundan (\d+) mm/.exec(err.message)
+  space.warning=worst?Number(worst[1]):null
+  if(D)draw()
+ }
  finally{busy=false;document.body.dataset.busy='no'}
 }
 function click(id,fn){$(id).onclick=()=>locked(fn)}
+// Resample temporary positions in material space. A cut can change vertex count,
+// panel IDs and seam constraints while the surface stays folded under the pen.
+function carry(result,op){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+ for(const target of result.mesh.parts){
+  const q=result.design.panels.find(o=>o.id===target.id)
+  let src=mesh(q.id)
+  if(src){
+   const old=D.panels.find(t=>t.id===q.id)
+   if(!same(q.pose,old.pose)||!same(q.edges.map(e=>[e.a,e.c]),old.edges.map(e=>[e.a,e.c])))continue
+  }else if(op?.kind==='cut')src=mesh(op.panel)
+  if(!src)continue
+  const byXY=new Map(src.xy.map((q,i)=>[q.join(),i]))
+  for(const [j,point] of target.xy.entries()){
+   const i=byXY.get(point.join())
+   const map=i===undefined?weights(point,src):[[i],[1]]
+   if(!map)continue
+   const [face,bary]=map,v=result.mesh.nodes[target.offset+j]
+   for(let k=0;k<6;k++)v[k]=face.reduce((s,n,a)=>s+bary[a]*M.nodes[src.offset+n][k],0)
+  }
+ }
+}
 async function rebuild(d,op=null,history=true){
  stop()
  const result=await api('build',{design:d,op})
  if(history){
+  carry(result,op)
   undo.push([D,pid,eid]);if(undo.length>80)undo.shift()
   redo=[];dirty=true
  }
- D=result.design;M=result.mesh
+ space.warning=null;D=result.design;M=result.mesh
  if(!panel()){pid=D.panels.at(-1)?.id;eid=null}
  if(panel()&&!edge(panel()))eid=panel().edges[0].id
- if(!D.panels.length)pid=eid=null
+ if(!D.panels.length){pid=eid=null;if(mode==='edit')mode='poly'}
  for(const x of active)if(!D.regions.some(r=>r.id===x))active.delete(x)
  if(op?.kind==='split')D.regions.slice(-2).forEach(r=>active.add(r.id))
  if(op?.kind==='cut'||op?.kind==='join'||op?.kind==='flatten'){
@@ -128,6 +156,7 @@ function draw(){
   label.append('Alan '+(i+1),b);return label
  }))
  $('help').textContent=tips[tool]||tips[mode]||''
+ $('finish').disabled=D.draft.length<3
  $('stats').textContent='100 mm · '+D.draft.length+' taslak noktası'
  $('live').textContent=M.nodes.length+' düğüm · '+M.joins.length+' bağ'
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('on',[tool,mode].includes(b.dataset.mode))
@@ -139,8 +168,10 @@ function draw(){
   for(const key of props)$(key).value=p[key]
   $('print').checked=p.print
   for(const [i,key] of ['depth','yaw','roll'].entries())$(key).value=(p.pose[i+2]*(i?180/Math.PI:1)).toFixed(1)
+  const dart=p.darts?.find(a=>a.edge===eid)
+  if(dart){$('intake').value=dart.width;$('dartDepth').value=dart.depth}
   const r=p.report
-  $('metrics').textContent=r?'Açınım % · çözgü '+r.warp+' · atkı '+r.weft.toFixed(2)+' · alan '+r.area.toFixed(2)+' · çevre '+r.length.toFixed(2):''
+  $('metrics').textContent=r?'İlk açınım % · çözgü '+r.warp+' · atkı '+r.weft.toFixed(2)+' · alan '+r.area.toFixed(2)+' · çevre '+r.length.toFixed(2):''
  }
  pairs();table();space.build(D,M,pid,eid,active)
 }
@@ -183,6 +214,10 @@ click('bendEdge',()=>edit((d,p,e)=>{
  e.c=mid(a,b);e.c[0]+=(b[1]-a[1])*.24;e.c[1]-=(b[0]-a[0])*.24
 }))
 click('straight',()=>edit((d,p,e)=>delete e.c))
+for(const id of ['dart','removeDart'])click(id,()=>edit((d,p)=>{
+ p.darts=(p.darts||[]).filter(a=>a.edge!==eid)
+ if(id==='dart')p.darts.push({edge:eid,width:num('intake'),depth:num('dartDepth')})
+}))
 click('notch',()=>edit((d,p,e)=>e.marks=e.marks?.length?[]:[.5]))
 click('onFold',()=>edit((d,p,e)=>p.fold=p.fold===eid?null:eid))
 click('resize',()=>edit((d,p,e)=>{
@@ -209,13 +244,14 @@ click('copy',async()=>{
  await edit((d,p)=>{
   const q=copy(p);q.id=uid();q.name=q.name.slice(0,34)+' kopya'
   transform(q,([x,y])=>[x+45,y+45])
-  q.edges.forEach(e=>{const key=uid();if(e.id===q.fold)q.fold=key;e.id=key})
+  q.edges.forEach(e=>{const key=uid();if(e.id===q.fold)q.fold=key;for(const dart of q.darts||[])if(dart.edge===e.id)dart.edge=key;e.id=key})
   if(q.wrap){q.wrap[0]+=45;q.wrap[1]+=45}
   if(q.chart){q.chart.dx+=45;q.chart.dy+=45}
   q.pose[0]+=45;d.panels.push(q)
  })
  select(D.panels.at(-1).id)
 })
+click('origin',()=>edit((d,p)=>p.pose=[0,0,0,0,0]))
 click('mirror',()=>edit((d,p)=>{
  const x=p.edges.reduce((a,e)=>a+e.a[0],0)/p.edges.length
  transform(p,([u,v])=>[2*x-u,v]);p.grain=-p.grain
@@ -279,8 +315,17 @@ function table(preview=D){
     if(e.c)handles+=path([e.a,e.c,next(p,e).a],'#cf8153',1.8,'stroke-dasharray="5 4" pointer-events="none"')+dot(e.c,'#e76a32',9,'data-control="'+e.id+'"')
    }
   }
+  for(const g of mesh(p.id).darts)out+=path(g,'#ae4520',3,'stroke-dasharray="6 3" pointer-events="none"')
   for(const g of p.guides)out+=path(g,'#ae6321',3,'pointer-events="none"')
   out+='</g>'
+ }
+ if(D.draft.length>1&&mode==='curve'){
+  const shape=D.draft
+  for(let i=1;i<shape.length;i++){
+   const a=shape[i-1],b=shape[i],c=mid(a,b)
+   c[0]+=(b[1]-a[1])*.16;c[1]-=(b[0]-a[0])*.16
+   out+='<path d="M'+a+' Q'+c+' '+b+'" stroke="#d76529" fill="none" stroke-width="'+2*u+'"/>'
+  }
  }
  if(mode==='edit')out+=handles
  if(D.trace)out+=path(D.trace.points,'#d05a20',4)+D.trace.points.map(a=>dot(a,'#d05a20')).join('')
@@ -335,7 +380,24 @@ function trace(id,q){
   d.trace??={id,points:[]};d.trace.points.push(q)
  })
 }
-let drag
+let drag,previewing=false
+async function previewDrag(g){
+ if(previewing)return
+ previewing=true
+ try{
+  while(g===drag&&g.d){
+   const request=g.d
+   const result=await api('build',{design:request})
+   if(g!==drag)return
+   space.build(result.design,result.mesh,pid,eid,active)
+   const part=result.mesh.parts.find(p=>p.id===pid)
+   $('stats').textContent=len(part.edges[eid].map(i=>part.xy[i])).toFixed(2)+' mm'
+   if(request===g.d)break
+  }
+ }catch(err){
+  if(g===drag)say(err.message,true)
+ }finally{previewing=false}
+}
 svg.onpointerdown=e=>{
  if(busy||drag)return
  const q=xy(e),el=e.target,attr=el.dataset,id=el.closest('[data-id]')?.dataset.id
@@ -369,14 +431,15 @@ svg.onpointermove=e=>{
   if(p.chart){p.chart.dx+=delta[0];p.chart.dy+=delta[1]}
   if(d.trace?.id===pid)d.trace.points=d.trace.points.map(a=>a.map((x,i)=>x+delta[i]))
  }else{edge(p)[type]=q;delete edge(p).surface;delete p.edges.at(p.edges.indexOf(edge(p))-1).surface}
- drag.d=d;table(d)
+ if(running)stop()
+ drag.d=d;table(d);previewDrag(drag)
 }
 svg.onpointerup=()=>{
  const g=drag;drag=null
  if(g?.d)locked(()=>rebuild(g.d))
  if(g?.pts)locked(()=>edit(d=>d.draft.push(...g.pts)))
 }
-svg.onpointercancel=()=>{drag=null;table()}
+svg.onpointercancel=()=>{drag=null;draw()}
 $('avatar').onchange=()=>locked(async()=>{
  await edit(d=>{d.avatar=num('avatar')||null;if(!d.avatar){d.regions=[];delete d.pen}})
  tool=D.avatar?'pen':'orbit';draw()
@@ -483,7 +546,7 @@ canvas.onpointerdown=e=>{
  if(tool==='style'){locked(()=>trace(p.id,uv));return}
  if(tool==='pin'){
   locked(()=>edit((d,q)=>{
-   if(p.pins.includes(i))q.pins=q.pins.filter(a=>dist(a,p.xy[i])>.001)
+   if(p.pins.includes(i))q.pins=q.pins.filter(a=>dist(a,p.xy[i])>Math.min(...p.xy.map(b=>dist(a,b)))+.001)
    else q.pins.push(p.xy[i])
   }));return
  }
@@ -510,7 +573,10 @@ canvas.onpointerup=canvas.onpointercancel=()=>{
  const g=grab;grab=null
  if(!g||g.tool==='orbit')return
  if(g.all)locked(()=>edit((d,p)=>g.delta.forEach((v,i)=>p.pose[i]+=v)))
- else M.nodes[g.held][6]=g.base[6]
+ else {
+  const v=M.nodes[g.held];v[6]=g.base[6]
+  if(!v[6]){v.splice(0,6,...g.base.slice(0,6));space.frame()}
+ }
 }
 function button(text,fn){
  const b=document.createElement('button');b.textContent=text;b.onclick=()=>locked(fn);return b
@@ -523,7 +589,8 @@ async function discover(filter={}){
   const pts=polys.flatMap(p=>p.points),xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1])
   if(pts.length){
    const x=Math.min(...xs)-10,y=Math.min(...ys)-10
-   card.innerHTML='<svg viewBox="'+[x,y,Math.max(...xs)-x+10,Math.max(...ys)-y+10].join(' ')+'">'+polys.map(p=>'<polygon points="'+p.points.join(' ')+'" fill="'+p.color+'" stroke="#17534c"/>').join('')+'</svg>'
+   const pattern='<defs><pattern id="stripe'+c.id+'" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="6" height="32" fill="#04342e" opacity=".42"/></pattern></defs>'
+   card.innerHTML='<svg viewBox="'+[x,y,Math.max(...xs)-x+10,Math.max(...ys)-y+10].join(' ')+'">'+pattern+polys.map(p=>'<polygon points="'+p.points.join(' ')+'" fill="'+p.color+'" stroke="#17534c"/>'+(p.print?'<polygon points="'+p.points.join(' ')+'" fill="url(#stripe'+c.id+')"/>':'')).join('')+'</svg>'
   }
   const title=document.createElement('p');title.textContent=c.title+' · '+c.author+' v'+c.version+(c.visibility==='private'?' · özel':'')+(c.credit?' ↳ '+c.credit.author+' v'+c.credit.version:'')
   card.append(title,button('Sakla',async()=>{await api('collect',{id:c.id});say('Gardıropta')}),button('Takip et',async()=>{await api('follow',{author:c.author});say('Takip ediliyor')}))
@@ -562,7 +629,7 @@ async function inspect(file){
    const target=$('printView')
    target.setAttribute('viewBox',[x,y,Math.max(...xs)-x+10,Math.max(...ys)-y+10].join(' '))
    const path=(pts,c,w)=>'<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" vector-effect="non-scaling-stroke"/>'
-   target.innerHTML=path(p.cut,'#192e29',2)+path(p.sew,'#137860',2)+path(p.grain,'#acacac',1)+path(e.measured,'#e86d2a',5)+p.marks.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="1.5" fill="#345"/>').join('')
+   target.innerHTML=path(p.cut,'#192e29',2)+path(p.sew,'#137860',2)+path(p.grain,'#acacac',1)+(p.darts||[]).map(t=>path(t,'#ae4520',2)).join('')+path(e.measured,'#e86d2a',5)+p.marks.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="1.5" fill="#345"/>').join('')
    $('readout').textContent='SVG ölçümü · '+e.mm.toFixed(3)+' mm'
    $('audit').textContent='Kayıtla fark '+Math.abs(e.mm-e.length_mm).toFixed(5)+' mm · Pay '+p.allowance+' mm · Kesim ×'+p.count
   }

@@ -43,12 +43,14 @@
  <div id="metrics"></div>
  <div class="row"><select id="edge" aria-label="Kenar"></select><input id="mm" aria-label="Kenar mm" type="number" step=".1"><button id="resize">mm uygula</button></div>
  <div class="row"><button id="bendEdge">Eğri yap</button><button id="straight">Düzelt</button><button id="notch">Çentik</button><button id="onFold">Kat yeri</button></div>
+ <details><summary>Pens · düz kenar</summary><div class="row">En <input id="intake" type="number" value="20"> Boy <input id="dartDepth" type="number" value="70"> mm</div>
+ <div class="row"><button id="dart">Pens uygula</button><button id="removeDart">Pensi sil</button></div></details>
  <h3>Dikiş <small id="pairInfo"></small></h3>
  <div class="row"> % <input id="from" aria-label="Başlangıç" value="0" type="number"><input id="to" aria-label="Bitiş" value="100" type="number"><button id="first">A seç</button><button id="second">B seç</button></div>
  <div class="row"><label><input type="checkbox" id="reverse" checked>Ters</label><label><input type="checkbox" id="gather">Yedir / büz</label><button id="sew" class="solid">Dik</button></div>
  <div id="pairs"></div>
  <details open><summary>Parça ve yerleşim</summary>
- <div class="row"><button id="copy">Çoğalt</button><button id="mirror">Aynala</button><button id="union">Birleştir</button></div>
+ <div class="row"><button id="copy">Çoğalt</button><button id="mirror">Aynala</button><button id="union">Birleştir</button><button id="origin">İlk konum</button></div>
  <label>Ad<input id="name" maxlength="42"></label>
  <label>Pay · mm<input type="number" id="allowance"></label><label>Kesim adedi<input type="number" id="count"></label><label>İplik yönü · °<input type="number" id="grain"></label>
  <label>Derinlik · mm<input type="number" id="depth"></label><label>Döndür · °<input type="number" id="yaw"></label><label>Eğim · °<input type="number" id="roll"></label>

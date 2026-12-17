@@ -64,6 +64,9 @@ export class Space{
    this.body=add(new T.Mesh(new T.LatheGeometry(m.profile.map(([y,r])=>new T.Vector2(r,-y)),120),
      new T.MeshStandardMaterial({color:0xc9beae,roughness:.88,side:T.DoubleSide})))
    for(const [y,r] of m.profile)stroke(Array.from({length:121},(_,i)=>this.at([Math.PI*i/60,y])),0xb5aa9b)
+   if(Number.isFinite(this.warning)){
+    for(const dy of [-2,0,2])stroke(Array.from({length:121},(_,i)=>this.at([Math.PI*i/60,Math.min(805,Math.max(0,this.warning+dy))])),0xdd4014)
+   }
    for(const region of [...d.regions,{points:d.pen||[]}]){
     const pts=region.points.slice(),color=region.id?(active.has(region.id)?0x106554:0x81786f):0xc25224
     for(const a of pts)ball(this.at(a),color,6)
@@ -99,7 +102,7 @@ export class Space{
     const dot=ball(pos(i+p.offset),0xecbe47,8)
     this.dynamic.push(()=>dot.copy(pos(i+p.offset)))
    }
-   for(const trace of [...src.guides,...(d.trace?.id===p.id?[d.trace.points]:[])]){
+   for(const trace of [...src.guides,...p.darts,...(d.trace?.id===p.id?[d.trace.points]:[])]){
     const maps=trace.map(q=>weights(q,p)).filter(Boolean)
     const project=()=>maps.map(([f,w])=>f.reduce((pt,j,i)=>pt.addScaledVector(pos(j+p.offset),w[i]),new V()))
     const l=stroke(project(),0xffb749,true)

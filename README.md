@@ -17,7 +17,9 @@
 
 [Belge ve açınım](workshop.py) · [Rust çözücüsü](src/cloth.rs) · [WebGL görünümü](web/space.js) · [Üretim](production.py) · [Tarayıcı sınaması](tests/atelier.py). Görüntüleyici [Three.js 0.180.0](https://www.npmjs.com/package/three/v/0.180.0) dağıtımının iki değiştirilmemiş modülünü içerir. [MIT bildirimi](licenses/three.txt). Açınım ve kalıp hesabı bağımsızdır.
 
-İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birinci pakette iki, ikincide üç dikiş doğrulandı. **Aç · JSON / ZIP** ile aynı sürümün ZIP dosyasını seç. Uygulama kayıt özetini ve vektörleri karşılaştırıp gerçek SVG dikiş çizgisi üzerinde kenarı ölçer. Başka sürümün paketi reddedilir. Sıradaki doğrulama temiz bir kopyada kesintisiz kayıt.
+İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birleştirilmiş çalışmada üç dikiş, diğerinde söküm sonrası iki dikiş ve bir pens sınanır. **Aç · JSON / ZIP** ile aynı sürümün ZIP dosyasını seç. Uygulama kayıt özetini ve vektörleri karşılaştırıp gerçek SVG dikiş çizgisi üzerinde kenarı ölçer. Başka sürümün paketi reddedilir. Sıradaki doğrulama temiz bir kopyada kesintisiz kayıt.
+
+Kumaşın 3D’deki geçici hareketi kalıbı değiştirmez. Kaydedilen yerleşim, iğne ve malzeme değerlerinden yeniden başlar. İlk açınımda dönel mankenin meridyen uzunluğu korunur. Atkıdaki en kötü bağıl hata %8’i aşarsa uygulama yüksekliği işaretler ve bölmeyi önerir. Bu deneysel tasarım eşiği bir kumaş standardı değildir. Düz kenar için pens eni ve boyu mm olarak girilebilir. [Sayısal sınama](tests/assembly.py) 12 Rust adımında 40 mm açıklığın dikiliyken 0 mm, sökülüyken 50,53 mm olduğunu ve kesilen kenarın iki komşudaki dikiş aralıklarını kontrol eder.
 
 ## Önceki etek örneği
 

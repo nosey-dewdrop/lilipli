@@ -184,6 +184,18 @@ pub fn advance(rows: &mut [[f64;8]], links: &[Link], body: &[[f64;2]], steps:usi
                     rows[l.b][i]-=x*b[6];
                 }
             }
+            // Finish both sweep directions with seams. Otherwise the reverse
+            // sweep ends on elastic links, reopening the newly closed lips.
+            for link in links.iter().filter(|link| link.length == 0.) {
+                let (a, b) = (rows[link.a], rows[link.b]);
+                let free = a[6] + b[6];
+                if free <= 0. { continue; }
+                for j in 0..3 {
+                    let shift = (b[j] - a[j]) * link.k / free;
+                    rows[link.a][j] += shift * a[6];
+                    rows[link.b][j] -= shift * b[6];
+                }
+            }
             for p in rows.iter_mut().filter(|p|p[6]>0.){
                 p[1]=p[1].min(870.);
                 for pair in body.windows(2){

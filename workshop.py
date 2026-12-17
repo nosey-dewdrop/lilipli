@@ -51,6 +51,30 @@ def boundary(p):
 def identifier(x):
     return isinstance(x,str) and re.fullmatch('[a-zA-Z0-9_-]{1,60}',x)
 
+def darts(p):
+    """Keep the fabric under a dart. Only the two legs are brought together."""
+    if not p.get('darts'):return []
+    shape=boundary(p)
+    ls=paths(p)
+    results=[]
+    for dart in p['darts']:
+        line=ls.get(dart['edge'])
+        require(line is not None and len(line.coords)==2,'Pens için düz kenar seçin.')
+        width,depth=dart['width'],dart['depth']
+        require(1<=depth<=1000 and 1<=width<line.length,'Pens ölçüsü kenara sığmıyor.')
+        center=dart.get('center',.5)
+        half=width/line.length/2
+        require(half<center<1-half,'Pens ucu kenar dışında.')
+        a,b=[list(line.interpolate(t,normalized=True).coords[0]) for t in (center-half,center+half)]
+        x,y=line.interpolate(center,normalized=True).coords[0]
+        side=1 if shape.exterior.is_ccw else -1
+        tip=[x-side*(b[1]-a[1])*depth/width,y+side*(b[0]-a[0])*depth/width]
+        triangle=Polygon([a,tip,b])
+        require(shape.contains(Point(tip)) and shape.buffer(1e-6).covers(triangle),'Pens sınırı aşıyor.')
+        require(not any(triangle.intersects(Polygon(t)) for t in results),'Pensler çakışıyor.')
+        results.append([a,tip,b])
+    return results
+
 def validate(d):
     require(d['unit']=='mm' and len(d['panels'])<=80 and len(d['seams'])<=1200,'Belge sınırı aşıldı.')
     require(d['avatar'] in (None,1,1.15,.88),'Manken tipi geçersiz.')
@@ -90,6 +114,7 @@ def validate(d):
         require(not p.get('fold') or p['fold'] in ls,'Kat kenarı silinmiş.')
         shape=boundary(p)
         require(shape.is_valid and shape.area>=4,'Sınır açık, kendini kesiyor veya çok küçük.')
+        darts(p)
         for e,v in ls.items():lines[pid,e]=v
         for e in p['edges']:
             require(all(0<=t<=1 for t in e.get('marks',[])),'Çentik kenar dışında.')
@@ -262,6 +287,15 @@ def rebind(d,old,new,sew=False):
     def sub(span,a,b):
         l,r,(pid,e,t,u)=span
         return [pid,e,*[max(0,min(1,t+(z-l)/(r-l)*(u-t))) for z in (a,b)]]
+    for original in old:
+        for dart,pts in zip(original.get('darts',[]),darts(original)):
+            center=dart.get('center',.5)
+            for a,b,np,ne in spans[original['id'],dart['edge']]:
+                dest=next(p for p in new if p['id']==np)
+                if min(a,b)<center<max(a,b) and boundary(dest).buffer(.0001).covers(Polygon(pts)):
+                    dest['darts'].append(dict(dart,edge=ne,center=(center-a)/(b-a)))
+                    break
+            else:raise ValueError('Kesim pensin üzerinden geçiyor. Önce pensi taşıyın.')
     result=[]
     for s in d['seams']:
         kept=False
@@ -285,7 +319,7 @@ def rebind(d,old,new,sew=False):
 
 def child(p,shape,suffix):
     q=deepcopy(p)
-    q.update(id=uid(),name=p['name'][:34]+suffix,fold=None,guides=[],
+    q.update(id=uid(),name=p['name'][:34]+suffix,fold=None,guides=[],darts=[],
              edges=[dict(id=uid(),a=list(a)) for a in shape.exterior.coords[:-1]],
              pins=[v for v in p['pins'] if shape.buffer(.01).covers(Point(v))])
     for guide in p['guides']:
@@ -329,6 +363,12 @@ def mesh(d):
     if d.get('draft') or d.get('regions') or d.get('pen'):issues.append('Açık çizimi veya manken bölgesini tamamlayın.')
     extra={k:set() for k in lines}
     samples=[]
+    dartlinks=[]
+    for p in d['panels']:
+        for dart in p.get('darts',[]):
+            key=p['id'],dart['edge']
+            half=dart['width']/lines[key].length/2
+            extra[key].update([dart.get('center',.5)+sign*half for sign in (-1,1)])
     for s,lens in zip(d['seams'],lengths):
         n=max(1,math.ceil(max(lens)/22))
         for i in range(n+1):
@@ -366,6 +406,19 @@ def mesh(d):
         step=max(24,math.sqrt((u-x)*(v-y)/800))
         points=ring+[[a,b] for a in range(int(x+step),int(u),int(step))
                      for b in range(int(y+step),int(v),int(step)) if poly.contains(Point(a,b))]
+        crease=darts(p)
+        for a,tip,b in crease:
+            n=max(2,math.ceil(math.dist(tip,a)/15))
+            for i in range(n+1):
+                pair=[]
+                for pt in (a,b):
+                    q=[x+(y-x)*i/n for x,y in zip(pt,tip)]
+                    found=next((k for k,vtx in enumerate(points) if math.dist(vtx,q)<.00001),None)
+                    if found is None:
+                        found=len(points)
+                        points.append(q)
+                    pair.append(offset+found)
+                if pair[0]!=pair[1]:dartlinks.append(pair)
         coords={tuple(q):i for i,q in enumerate(points)}
         triangles=[g for g in delaunay_triangles(MultiPoint(points)).geoms if poly.covers(g)]
         missing=poly.difference(unary_union(triangles))
@@ -388,8 +441,8 @@ def mesh(d):
         xyz=[world(p,q) for q in points]
         for j,q in enumerate(xyz):
             nodes.append([*q,*q,0 if j in pins else 170/p['mass'],1-2.6/p['mass']])
-        parts.append(dict(id=pid,xy=points,offset=offset,faces=faces,edges=ranges,pins=sorted(pins)))
-    joins=[]
+        parts.append(dict(id=pid,xy=points,offset=offset,faces=faces,edges=ranges,pins=sorted(pins),darts=crease))
+    joins=dartlinks
     for pair in samples:
         a,b=[idx[k] if k in idx else idx[k[0],k[1],1] for k in pair]
         if a!=b:joins.append([a,b])

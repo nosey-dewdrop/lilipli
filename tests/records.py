@@ -26,6 +26,10 @@ def exercise(folder):
     broken=copy.deepcopy(packet)
     broken['recipe']['cm']=51
     rejected(lambda:design.unpack(broken))
+    invalid_origin=dict(packet,origin=[])
+    invalid_origin.pop('digest')
+    invalid_origin['digest']=design.digest(invalid_origin)
+    rejected(lambda:design.unpack(invalid_origin))
     invalid=dict(r,lines=[dict(panel='phantom',points=[[0,0,0]])])
     rejected(lambda:design.validate(invalid))
     db=shelf.Shelf(folder/'rights.sqlite')
@@ -42,6 +46,20 @@ def exercise(folder):
     assert db.get('reader',key)['version']==2
     db.grant('designer',key,'maker','remix')
     doc=db.get('maker',key,'remix')
+    rejected(lambda:db.fork('reader',key,'New',51))
+    rejected(lambda:db.fork('maker',key,'New',39))
+    assert db.search('maker','New')==[]
+    cli=[sys.executable,str(root/'shelf.py'),str(folder/'rights.sqlite'),'maker']
+    child=subprocess.check_output(cli+['fork',key,'New','59'],cwd=folder,text=True).splitlines()[-1]
+    credit=json.loads(subprocess.check_output(cli+['credit',child],cwd=folder))
+    assert credit==dict(parent=key,creator='designer')
+    assert db.get('maker',child)['recipe']==dict(r,cm=59)
+    assert db.get('maker',child)['origin']==first['checksum']
+    assert db.get('designer',key)==packet
+    rejected(lambda:db.get('designer',child))
+    rejected(lambda:db.grant('maker',child,'reader','remix'))
+    rejected(lambda:db.credit('reader',child))
+    assert db.search('maker','New')==[(child,'New')]
     new=folder/'portable'
     new.mkdir()
     proc=subprocess.run([sys.executable,'-c',

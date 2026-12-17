@@ -64,14 +64,14 @@ def compute(cm,body=0,fabric='soft',**opts):
     key = fingerprint()
     cmd = [str(ENGINE),str(cm),str(body),fabric]
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,cwd=ROOT) as p:
-        print('solve',p.pid,cmd,flush=True)
+        print('solve',p.pid,cmd,flush=True,file=sys.stderr)
         try:
             raw,_ = p.communicate(timeout=180)
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
             raise
-        print('exit',p.returncode,flush=True)
+        print('exit',p.returncode,flush=True,file=sys.stderr)
         if p.returncode:
             raise RuntimeError('Motor hesaplamayı tamamlayamadı.')
     obj = json.loads(raw)

@@ -112,3 +112,17 @@ target/release/lilipli 55 80 firm > etek.json
 ```
 
 500 mm eninde ruloya bu örneğin tek parça ön paneli sığmaz. Altı parçalı yerleşim 10 mm payla yaklaşık 2608 mm uzunluk ister. Yıkama çekmesi, desen eşleme ve kumaş kenar payı bu hesaba girmez.
+
+## İzinli kopya deneyi
+
+[Tasarım aç ile yüklenebilen örnek](examples/stripe.json) sentetik kalem izi taşır. Aşağıdaki yerel deneyi yeni bir SQLite dosyasında çalıştır. Önce `cargo build --release --locked --offline` ile motoru derle.
+
+```sh
+key=$(python3 shelf.py demo.sqlite tasarimci put Cizgili examples/stripe.json)
+python3 shelf.py demo.sqlite tasarimci grant "$key" terzi remix
+copy=$(python3 shelf.py demo.sqlite terzi fork "$key" Uyarlama 59)
+python3 shelf.py demo.sqlite terzi credit "$copy"
+python3 shelf.py demo.sqlite terzi read "$copy" > yeni.lilipli.json
+```
+
+**Tasarım aç** ile `yeni.lilipli.json` dosyasını seç. Kaynak 55 cm, yeni kopya 59 cm olur. İzin yalnız o kayıt içindir. Kopya yeni izin dağıtmaz. Kaynak sürümün katalog kimliği ve üreticisi yerel katalogdan sorgulanır. CLI aktör adına güvenir. JSON dosyasına erişen kişinin davranışını denetlemez.

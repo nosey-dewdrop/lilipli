@@ -1,7 +1,7 @@
 """Local catalogue and permission simulation for a trusted caller. No network or payments."""
 import argparse, json, sqlite3
 from pathlib import Path
-from design import unpack
+from design import unpack, pack, digest
 
 class Shelf:
     def __init__(self,path):
@@ -9,6 +9,7 @@ class Shelf:
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, owner TEXT, title TEXT, packet TEXT);
         CREATE TABLE IF NOT EXISTS rights(item TEXT, actor TEXT, action TEXT, PRIMARY KEY(item,actor,action));
+        CREATE TABLE IF NOT EXISTS lineage(child TEXT PRIMARY KEY, parent TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS collections(actor TEXT, name TEXT, item TEXT, PRIMARY KEY(actor,name,item));
         """)
     def put(self,owner,title,packet):
@@ -34,6 +35,27 @@ class Shelf:
         unpack(p)
         if p['digest']!=key: raise ValueError('Snapshot mismatch')
         return p
+    def fork(self,actor,key,title,cm):
+        # Trusted local caller. Rebuild the derivative before recording permission lineage.
+        parent=self.get(actor,key,'remix')
+        from app import compute
+        recipe=dict(unpack(parent),cm=cm)
+        doc=compute(**recipe)
+        doc.update(version=1,parent=None,source=parent['source'],
+                   origin=parent['origin'] or parent['source'],derivedFrom=key,creator=actor)
+        doc['checksum']=digest(doc)
+        packet=pack(doc,False)
+        unpack(packet)
+        child=packet['digest']
+        with self.db:
+            self.db.execute('INSERT INTO items VALUES(?,?,?,?)',(child,actor,title,json.dumps(packet)))
+            self.db.execute('INSERT INTO lineage VALUES(?,?)',(child,key))
+        return child
+    def credit(self,actor,key):
+        self.get(actor,key)
+        row=self.db.execute('''SELECT parent,owner FROM lineage JOIN items ON parent=id
+                               WHERE child=?''',(key,)).fetchone()
+        return dict(parent=row[0],creator=row[1]) if row else None
     def collect(self,actor,name,key):
         self.get(actor,key)
         with self.db:
@@ -49,12 +71,14 @@ if __name__=='__main__':
     args=argparse.ArgumentParser()
     args.add_argument('database')
     args.add_argument('actor')
-    args.add_argument('action',choices=['put','grant','read','remix','collect','search'])
+    args.add_argument('action',choices=['put','grant','read','remix','collect','search','fork','credit'])
     args.add_argument('values',nargs='*')
     a=args.parse_args()
     shelf=Shelf(a.database)
     v=a.values
     if a.action=='put':print(shelf.put(a.actor,v[0],json.loads(Path(v[1]).read_bytes())))
+    elif a.action=='fork':print(shelf.fork(a.actor,v[0],v[1],int(v[2])))
+    elif a.action=='credit':print(json.dumps(shelf.credit(a.actor,v[0])))
     elif a.action=='grant':shelf.grant(a.actor,*v)
     elif a.action=='collect':shelf.collect(a.actor,*v)
     elif a.action=='search':print(json.dumps(shelf.search(a.actor,*v)))

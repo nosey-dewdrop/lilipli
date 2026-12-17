@@ -28,7 +28,7 @@ def validate(recipe):
         if type(pts)!=list or not 1<=len(pts)<=512:
             raise ValueError('Çizgi uzunluğu geçersiz.')
         for pt in pts:
-            if type(pt)!=list or len(pt)!=3 or not all(type(v) in (float,int) and math.isfinite(v) and 0<=v<=1 for v in pt):
+            if type(pt)!=list or len(pt)!=3 or not all(type(v) in (float,int) and 0<=v<=1 and math.isfinite(v) for v in pt):
                 raise ValueError('Geçersiz yüzey noktası.')
     return recipe
 
@@ -49,7 +49,7 @@ def unpack(packet):
         raise ValueError('Belge özeti veya sürümü uyuşmuyor.')
     if type(d['version'])!=int or d['version']<1 or type(d['remix'])!=bool:
         raise ValueError('Sürüm veya izin geçersiz.')
-    for key in (d['source'],d['origin'] or d['source']):
+    for key in (d['source'],d['source'] if d['origin'] is None else d['origin']):
         if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{64}',key):
             raise ValueError('Kaynak kimliği geçersiz.')
     return validate(d['recipe'])

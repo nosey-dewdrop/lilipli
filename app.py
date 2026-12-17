@@ -2,22 +2,21 @@
 import argparse, hashlib, json, os, re, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from design import pack, unpack, inputs, validate as validate_recipe, digest
+from estimate import predict
+from shelf import Shelf
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
 DATA = Path(os.environ.get('LILIPLI_HOME', ROOT/'.lilipli')).resolve()
 LOCK = threading.Lock()
-STATIC = {'/': 'web/index.html', '/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js'}
+STATIC = {'/': 'web/index.html', '/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
 
 def fingerprint():
     digest = hashlib.sha256()
     for path in [ROOT/'Cargo.lock', *sorted((ROOT/'src').glob('*.rs'))]:
         digest.update(path.read_bytes())
     return digest.hexdigest()
-
-def validate(cm):
-    if type(cm) is not int or not 40 <= cm <= 75:
-        raise ValueError('40 ile 75 arasında tam santimetre girin.')
 
 def version(n):
     if type(n) is not int or n < 1:
@@ -59,10 +58,11 @@ def save(data, parent):
 
 # Keep a bounded set of previews, addressed by an unguessable token.
 pending = {}
-def compute(cm):
-    validate(cm)
+def compute(cm,body=0,fabric='soft',**opts):
+    recipe=validate_recipe({'cm':cm,'body':body,'fabric':fabric,'print':opts.get('print','plain'),
+                            'lines':opts.get('lines',[])})
     key = fingerprint()
-    cmd = [str(ENGINE),str(cm)]
+    cmd = [str(ENGINE),str(cm),str(body),fabric]
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,cwd=ROOT) as p:
         print('solve',p.pid,cmd,flush=True)
         try:
@@ -77,6 +77,9 @@ def compute(cm):
     obj = json.loads(raw)
     if obj['spec']['length_cm'] != cm or obj['simulation']['steps'] != 180:
         raise RuntimeError('Eksik hesaplama')
+    if obj['spec']['body_cm']!=body or obj['spec']['fabric']!=fabric:
+        raise RuntimeError('Model parameter mismatch')
+    obj.update({'print':recipe['print'],'lines':recipe['lines']})
     return dict(obj,cm=cm,engine=key,unit='m',avatarId='lilipli-form-v1')
 
 def request(route,body):
@@ -86,22 +89,39 @@ def request(route,body):
             if not nums:
                 return save(compute(65),None)
             return read(body.get('version') or nums[-1])
-        parent = body['parent']
-        original = read(parent)
-        cm = body['cm']
-        validate(cm)
+        if route=='/import':
+            packet=body['packet']
+            recipe=unpack(packet)
+            data=compute(**recipe)
+            data.update(origin=packet['origin'] or packet['source'],source=packet['source'])
+            return save(data,None)
+        if route=='/shelf':
+            shelf=Shelf(DATA/'shelf.sqlite')
+            if 'version' in body:
+                doc=read(body['version'])
+                packet=pack(doc)
+                if not shelf.db.execute('SELECT 1 FROM items WHERE id=?',(packet['digest'],)).fetchone():
+                    shelf.put('local',f"v{doc['version']} · {doc['cm']} cm",packet)
+                shelf.collect('local','favorites',packet['digest'])
+            return [{'title':title,'version':shelf.get('local',key)['version']}
+                    for key,title in shelf.search('local',str(body.get('q','')),'favorites')]
+        parent=body['parent']
+        original=read(parent)
+        cm=body['cm']
         if route=='/solve':
+            recipe=validate_recipe(body.get('recipe',dict(inputs(original),cm=cm)))
+            if recipe['cm']!=cm:
+                raise ValueError('Ölçü uyuşmuyor.')
             if original['engine'] != fingerprint():
-                # Earlier snapshots have no alignment marks. Keep them immutable.
-                rebuilt = compute(original['cm'])
-                if any(original[k] != rebuilt[k] for k in ('spec','avatar','band','cloth')) or any(
-                    original['template'][k] != rebuilt['template'][k] for k in ('panels','seams')
-                ):
-                    raise ValueError('Kayıt bu motorla aynı geometriyi üretmiyor.')
-            data = compute(cm)
-            if data['template']['seams'] != original['template']['seams'] or \
-                data['template']['panels'][:2] != original['template']['panels'][:2]:
+                rebuilt=compute(**inputs(original))
+                if any(original['template'][k] != rebuilt['template'][k] for k in ('panels','seams')):
+                    raise ValueError('Kayıt bu motorla aynı kalıbı üretmiyor.')
+            data=compute(**recipe)
+            if data['template']['seams']!=original['template']['seams'] or (
+                recipe['body']==inputs(original)['body'] and
+                data['template']['panels'][:2]!=original['template']['panels'][:2]):
                 raise RuntimeError('Beklenmeyen parça değişikliği')
+            data.update(origin=original.get('origin') or original['checksum'],source=original['checksum'])
             token = os.urandom(16).hex()
             if len(pending)>=8:
                 pending.pop(next(iter(pending)))
@@ -142,9 +162,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
-            if not 0 < size <= 1024:
+            if not 0 < size <= 2097152:
                 raise ValueError('İstek boyutu geçersiz.')
-            obj = request(self.path,json.loads(self.rfile.read(size)))
+            body=json.loads(self.rfile.read(size))
+            if self.path=='/estimate':
+                r=validate_recipe(body)
+                y=predict(r['body'],r['fabric'],r['cm'])
+                return self.send(200,json.dumps(dict(mm=y)).encode())
+            if self.path in ('/export','/file'):
+                d=read(body['version'])
+                if d['checksum']!=body['checksum']:raise ValueError('Sürüm uyuşmuyor.')
+                if self.path=='/file':
+                    return self.send(200,json.dumps(pack(d,body.get('remix') is True)).encode())
+                try:
+                    from production import package
+                except ImportError:
+                    raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
+                return self.send(200,package(d),'application/zip')
+            obj = request(self.path,body)
             payload = json.dumps(dict(document=obj,versions=versions()),allow_nan=False).encode()
         except ValueError as e:
             return self.send(400,json.dumps(dict(error=str(e))).encode())

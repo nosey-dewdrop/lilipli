@@ -47,3 +47,16 @@ dd{margin:0;text-align:right}
 #versions button{display:block;width:100%;border:0;text-align:left}
 #versions button:hover{background:#e2eee8}
 #pattern .notch{fill:#fff;stroke:#156456;stroke-width:6}
+.extra{display:grid;gap:6px;margin-top:12px}
+.extra label{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.extra select{padding:5px;width:108px}
+.tools,.files{display:flex;gap:6px;margin-top:10px}
+.files{flex-wrap:wrap;align-items:center;margin-top:16px}
+.files input{width:160px;padding:10px;font:inherit;background:white;border-radius:8px}
+.files input[hidden]{display:none}
+.tools button{padding:5px;font-size:13px}
+aside h2{margin-bottom:10px}
+dl{padding:9px 0;margin:10px 0;gap:5px}
+#message{margin:8px 0}
+#pen.active{background:#145b4e;padding:3px 8px;color:white;border-radius:6px}
+#pattern polyline{fill:none;stroke:#bf4620;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}

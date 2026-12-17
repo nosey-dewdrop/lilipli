@@ -1,0 +1,55 @@
+"""Portable, bounded editing inputs. Never deserialize executable code or cached meshes."""
+import hashlib
+import json
+import math
+import re
+
+def digest(data):
+    return hashlib.sha256(json.dumps(data,sort_keys=True,allow_nan=False,
+                                     separators=(',',':')).encode()).hexdigest()
+
+def validate(recipe):
+    if not isinstance(recipe,dict) or set(recipe)!={'cm','body','fabric','print','lines'}:
+        raise ValueError('Tasarım alanları geçersiz.')
+    cm,body=recipe['cm'],recipe['body']
+    if type(cm) is not int or not 40<=cm<=75:
+        raise ValueError('40 ile 75 arasında tam santimetre girin.')
+    if type(body) is not int or (body!=0 and not 68<=body<=90):
+        raise ValueError('Bel çevresi 68–90 cm olmalı.')
+    if recipe['fabric'] not in ('soft','firm') or recipe['print'] not in ('plain','stripe','front'):
+        raise ValueError('Kumaş veya desen tanınmıyor.')
+    lines=recipe['lines']
+    if type(lines)!=list or len(lines)>64:
+        raise ValueError('En fazla 64 çizgi kaydedilebilir.')
+    for line in lines:
+        if not isinstance(line,dict) or set(line)!={'panel','points'} or line['panel'] not in ('front','back'):
+            raise ValueError('Çizginin parçası tanınmıyor.')
+        pts=line['points']
+        if type(pts)!=list or not 1<=len(pts)<=512:
+            raise ValueError('Çizgi uzunluğu geçersiz.')
+        for pt in pts:
+            if type(pt)!=list or len(pt)!=3 or not all(type(v) in (float,int) and math.isfinite(v) and 0<=v<=1 for v in pt):
+                raise ValueError('Geçersiz yüzey noktası.')
+    return recipe
+
+def inputs(doc):
+    return validate(dict(cm=doc['cm'],body=doc['spec'].get('body_cm',0),
+        fabric=doc['spec'].get('fabric','soft'),print=doc.get('print','plain'),lines=doc.get('lines',[])))
+
+def pack(doc,remix=False):
+    data=dict(format='lilipli-skirt-1',source=doc['checksum'],version=doc['version'],
+              origin=doc.get('origin'),remix=remix,recipe=inputs(doc))
+    return dict(data,digest=digest(data))
+
+def unpack(packet):
+    if type(packet)!=dict or set(packet)!={'format','source','version','origin','remix','recipe','digest'}:
+        raise ValueError('Geçersiz belge.')
+    d=dict(packet)
+    if d.pop('digest')!=digest(d) or d['format']!='lilipli-skirt-1':
+        raise ValueError('Belge özeti veya sürümü uyuşmuyor.')
+    if type(d['version'])!=int or d['version']<1 or type(d['remix'])!=bool:
+        raise ValueError('Sürüm veya izin geçersiz.')
+    for key in (d['source'],d['origin'] or d['source']):
+        if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{64}',key):
+            raise ValueError('Kaynak kimliği geçersiz.')
+    return validate(d['recipe'])

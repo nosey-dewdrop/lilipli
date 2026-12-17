@@ -8,6 +8,12 @@ A kesim bir eteğin boyunu değiştirince kalıbı ve manken üzerindeki döküm
 
 Kalıptaki küçük halkalar dört çift hizalama çentiğini gösterir. İkisi etek yanlarını, ikisi kemer ile eteğin orta noktalarını eşler. SVG’ye de aktarılırlar.
 
+[![80 cm vücut beli, 55 cm etek, çizgili kumaş ve yüzey çizgisi](screenshots/graded.png)](screenshots/graded.png)
+
+**Çiz** ile kumaş üzerinde çizgi çiz. İz, kalıpta ve 3D’de görünür. Kalıba tıklayarak kumaşa bir nokta ekleyebilirsin. Panel ve yerel koordinatlar kayıtta korunur. Bu izler yardımcı işarettir, kalıbı bölmez ve kesim paketine eklenmez. **Geri al** ve **Yinele** kaydetmeden önceki değişiklikler içindir.
+
+**Tasarımı indir** ile alınan küçük JSON, **Tasarım aç** ile yeniden hesaplanır. Kaynak sürüm özeti korunur. Dosyadaki özet bozulmayı yakalar, yazarlık kanıtı değildir. **Favorilere ekle** ile kaydedilen sürümleri aynı yerel atölyede bulabilirsin. [SQLite kataloğu](shelf.py) güvenilen bir çağıranla okuma ve remix izinlerini sınar. Kimlik doğrulama, uzaktan paylaşım ve ödeme yoktur.
+
 ## Çalıştırma
 
 Rust 2024 destekli kararlı Rust ve Cargo, Python 3.9+ ve modern bir tarayıcı gerekir. macOS üzerinde denendi.
@@ -20,7 +26,7 @@ cd lilipli
 
 [Atölyeyi aç](http://127.0.0.1:8765). **Kemer altından boy** alanına 47 yazıp **Görünümü güncelle** ve **Yeni sürüm kaydet** düğmelerine bas. Ctrl+C ile durdurup tekrar `./launch` çalıştırınca son kayıt açılır. Bu kez 58 cm dene. **Sürümler** menüsünden ilk haline dönebilirsin.
 
-Kayıtlar yerel `.lilipli/` dizinindedir. Farklı bir klasör için `LILIPLI_HOME` tanımlanabilir. Üçüncü taraf çalışma zamanı paketi gerekmez.
+Kayıtlar yerel `.lilipli/` dizinindedir. Farklı bir klasör için `LILIPLI_HOME` tanımlanabilir. Temel düzenleyici için üçüncü taraf çalışma zamanı paketi gerekmez. PDF ve DXF için aşağıdaki üretim kurulumunu yapıp yeniden başlat.
 
 ## Motor ve testler
 

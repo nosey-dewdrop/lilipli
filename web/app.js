@@ -1,33 +1,84 @@
+import {sample,locate,fromPattern} from './surface.js'
 import {viewport} from './view.js'
 const $=id=>document.getElementById(id)
-const view=viewport(document.querySelector('canvas'),mark)
+const view=viewport(document.querySelector('canvas'),mark,trace)
 const input=$('length'), select=$('versions')
 let current, baseline, ticket=0, url
 $('reset').onclick=view.reset
 
-// A welded side has two material coordinates. Resolve the panel from the face,
-// then use panel-local columns, including the duplicate endpoint of the arc.
+const clone=x=>JSON.parse(JSON.stringify(x))
+let lines=[],drawing=false,dirty=false,history=[],future=[],split=true
+for(let n=68;n<=90;n++)$('body').add(new Option(String(n),n))
+function recipe(){
+  return {cm:input.valueAsNumber,body:+$('body').value,fabric:$('fabric').value,print:$('print').value,lines:clone(lines)}
+}
+function settings(d){
+  return {cm:d.cm,body:d.spec.body_cm||0,fabric:d.spec.fabric||'soft',print:d.print||'plain',lines:clone(d.lines||[])}
+}
+function set(r){
+  input.value=r.cm
+  $('body').value=r.body
+  $('fabric').value=r.fabric
+  $('print').value=r.print
+  lines=clone(r.lines)
+}
+function remember(r){
+  if(JSON.stringify(r)!==JSON.stringify(history.at(-1))){
+    history.push(clone(r))
+    if(history.length>25)history.shift()
+  }
+}
 function mark(hit){
   $('pin')?.remove()
   if(!hit||!current)return
-  const mesh=current.cloth, n=mesh.columns
-  const col=Math.floor(hit.face/2)%n
-  const [id,[first,last]]=Object.entries(mesh.panels).find(([,range])=>col>=range[0]&&col<range[1])
-  const coords=mesh.faces[hit.face].map(i=>{
-    const j=Math.floor(i/n)
-    const k=(i%n-first+n)%n
-    return mesh.local_m[j*(last-first+1)+k]
-  })
+  const mesh=current.cloth,{panel,point}=locate(mesh,hit)
+  const [x,y]=sample(mesh,panel,point)
   const pin=document.createElementNS('http://www.w3.org/2000/svg','circle')
-  for(const [axis,key] of ['cx','cy'].entries()){
-    pin.setAttribute(key,1000*coords.reduce((v,p,i)=>v+p[axis]*hit.weights[i],0))
-  }
+  for(const [k,v] of Object.entries({cx:1000*x,cy:1000*y,r:26,fill:'#cb4b25',stroke:'white','stroke-width':6}))pin.setAttribute(k,v)
   pin.id='pin'
-  pin.setAttribute('r','26')
-  pin.setAttribute('fill','#cb4b25')
-  pin.setAttribute('stroke','white')
-  pin.setAttribute('stroke-width','6')
-  document.querySelector('[data-panel="'+id+'"]').parentNode.append(pin)
+  document.querySelector('[data-panel="'+panel+'"]').parentNode.append(pin)
+}
+function paint(){
+  view.lines(lines)
+  $('pattern').querySelectorAll('polyline').forEach(p=>p.remove())
+  lines.forEach(l=>{
+    const p=document.createElementNS('http://www.w3.org/2000/svg','polyline')
+    const pts=l.points.map(uv=>sample(current.cloth,l.panel,uv).map(v=>1000*v).join(','))
+    p.setAttribute('points',pts.length===1?pts[0]+' '+pts[0]:pts.join(' '))
+    document.querySelector('[data-panel="'+l.panel+'"]').parentNode.append(p)
+  })
+}
+function trace(hit,pressure,first){
+  if(!current)return
+  if(!hit){split=true;return}
+  const {panel,point}=locate(current.cloth,hit)
+  if(first||split||lines.at(-1)?.panel!==panel){
+    if(lines.length>=64)return message('Çizgi sınırına ulaşıldı.',true)
+    remember(recipe())
+    future=[]
+    lines.push({panel,points:[]})
+    split=false
+  }
+  const pts=lines.at(-1).points
+  if(pts.length>=512)return
+  pts.push([...point,pressure||.5])
+  dirty=true
+  $('state').textContent='Çizim · Taslak'
+  message('Çizgiyi kaydetmek için yeni sürüm oluşturun.')
+  paint()
+  controls(false)
+}
+$('pen').onclick=()=>{
+  drawing=!drawing
+  view.setDrawing(drawing)
+  $('pen').classList.toggle('active',drawing)
+  $('pen').textContent=drawing?'Döndür':'Çiz'
+}
+$('pattern').onclick=e=>{
+  const id=e.target.dataset.panel
+  if(!current||!['front','back'].includes(id))return
+  const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.target.getScreenCTM().inverse())
+  trace(fromPattern(current.cloth,id,q.x/1000,q.y/1000),.9,true)
 }
 function pattern(doc){
   const svg=$('pattern')
@@ -55,13 +106,20 @@ function pattern(doc){
   $('download').href=url
   $('download').download='lilipli-'+doc.cm+'cm-'+(doc.version||'taslak')+'.svg'
   $('download').hidden=false
+  $('belt').textContent=Math.round(doc.spec.waist_m*100)+' cm'
   $('ratio').textContent=Math.round(100*doc.template.hem_m)+' cm'
   $('info').textContent=doc.template.panels.length+' parça · '+doc.template.seams.length+' dikiş'+(doc.template.notches?' · 4 çentik çifti':'')+' · Paysız'
 }
 function controls(busy){
   input.disabled=busy||!baseline
   $('solve').disabled=busy||!baseline
-  $('save').disabled=busy||!current?.token||current.cm!==input.valueAsNumber
+  $('save').disabled=busy||!current||(!current.token&&!dirty)||current.cm!==input.valueAsNumber
+  for(const k of ['body','fabric','print'])$(k).disabled=busy||!baseline
+  for(const k of ['file','export','star'])$(k).disabled=busy||dirty||!current?.version
+  $('undo').disabled=busy||!history.length
+  $('redo').disabled=busy||!future.length
+  $('pen').disabled=busy||!current
+  $('load').disabled=busy
   if(busy){select.hidden=true;$('open').setAttribute('aria-expanded',false)}
   $('open').disabled=busy
 }
@@ -76,6 +134,7 @@ function clear(){
   delete $('pattern').dataset.cm
   $('download').hidden=true
   $('ratio').textContent='—'
+  $('belt').textContent='—'
   $('info').textContent='Dikiş çizgileri · cm'
 }
 async function request(path,body){
@@ -91,9 +150,13 @@ async function request(path,body){
     if(!res.ok)throw Error(data.error)
     const d=data.document
     if((body.cm && d.cm!==body.cm)||(body.version && d.version!==body.version))throw Error('Sürüm uyuşmazlığı.')
+    dirty=false
+    if(d.version){history=[];future=[]}
+    set(settings(d))
     view.show(d)
     pattern(d)
     current=d
+    paint()
     if(d.version)baseline=d
     input.value=d.cm
     select.replaceChildren(...data.versions.map(n=>{
@@ -112,12 +175,23 @@ async function request(path,body){
     message(e.message||'Bağlantı kurulamadı.',true)
   }finally{if(ticket===id)controls(false)}
 }
-input.oninput=()=>{
+async function post(path,body){
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!response.ok)throw Error((await response.json()).error)
+  return response
+}
+input.oninput=$('body').onchange=$('fabric').onchange=$('print').onchange=()=>{
+  if(current)remember({...settings(current),lines:clone(lines)})
+  future=[]
   ++ticket
   $('state').textContent='Değişiklik bekliyor'
   clear()
   controls(false)
   message('Yeni ölçüyü görmek için görünümü güncelleyin.')
+  const id=ticket
+  post('/estimate',recipe()).then(r=>r.json()).then(p=>{
+    if(id===ticket)message('Tahmini etek yüksekliği '+(p.mm/10).toFixed(1)+' cm. Döküm için güncelleyin.')
+  }).catch(()=>{})
 }
 document.querySelector('form').onsubmit=e=>{
   e.preventDefault()
@@ -129,9 +203,58 @@ document.querySelector('form').onsubmit=e=>{
     message('40 ile 75 arasında tam santimetre girin.',true)
     return
   }
-  request('/solve',{cm,parent:baseline.version})
+  solve()
 }
-$('save').onclick=()=>request('/save',{cm:current.cm,parent:baseline.version,token:current.token})
+function solve(){
+  return request('/solve',{cm:input.valueAsNumber,parent:baseline.version,recipe:recipe()})
+}
+$('save').onclick=async()=>{
+  if(dirty)await solve()
+  if(current?.token)await request('/save',{cm:current.cm,parent:baseline.version,token:current.token})
+}
+function move(src,dest){
+  const r=recipe()
+  if(Number.isInteger(r.cm)&&r.cm>=40&&r.cm<=75)dest.push(r)
+  set(src.pop())
+  solve()
+}
+$('undo').onclick=()=>move(history,future)
+$('redo').onclick=()=>move(future,history)
+for(const key of ['export','file'])$(key).onclick=async()=>{
+  const {version,checksum}=current
+  try{
+    const r=await post('/'+key,{version,checksum})
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(await r.blob())
+    link.download='lilipli-v'+version+(key==='file'?'.lilipli.json':'.zip')
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+  }catch(e){message(e.message,true)}
+}
+$('load').onclick=()=>$('upload').click()
+$('upload').onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  try{
+    if(file.size>2097152)throw Error()
+    await request('/import',{packet:JSON.parse(await file.text())})
+  }catch{message('Tasarım dosyası okunamadı.',true)}
+  e.target.value=''
+}
+async function shelf(version){
+  try{
+    const data=await (await post('/shelf',{version,q:$('search').value})).json()
+    $('matches').replaceChildren(...data.document.map(item=>{
+      const b=document.createElement('button')
+      b.textContent=item.title
+      b.onclick=()=>request('/open',{version:item.version})
+      return b
+    }))
+  }catch(e){message(e.message,true)}
+}
+$('star').onclick=()=>shelf(current.version)
+$('search').oninput=()=>shelf()
+$('search').onfocus=()=>shelf()
 $('open').onclick=()=>{
   if(!baseline)return request('/open',{})
   select.hidden=!select.hidden

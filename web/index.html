@@ -9,7 +9,7 @@
 <main>
 <div class="intro"><h1>A kesim etek</h1><span id="state">Açılıyor…</span></div>
 <div class="workspace">
-<section><h2>3D görünüm <button id="reset">Öne dön</button></h2>
+<section><h2>3D görünüm <span><button id="pen">Çiz</button> · <button id="reset">Öne dön</button></span></h2>
 <div id="stage"><canvas aria-label="Manken üzerinde döndürülebilir etek"></canvas></div>
 <footer>Sürükleyerek döndürün · Eteğe dokunup kalıpta bulun</footer></section>
 <section><h2>2D kalıp <a id="download" hidden>SVG indir ↓</a></h2>
@@ -21,13 +21,22 @@
 <label for="length">Kemer altından boy</label>
 <div class="entry"><input id="length" type="number" inputmode="numeric" min="40" max="75" step="1" disabled><span>cm</span></div>
 <small>40 – 75 cm · Tam sayı</small>
+<div class="extra"><label>Vücut beli (cm)<select id="body"><option value="0">Referans</option></select></label>
+<label>Kumaş<select id="fabric"><option value="soft">Yumuşak</option><option value="firm">Tok</option></select></label>
+<label>Desen<select id="print"><option value="plain">Düz</option><option value="stripe">Çizgili</option><option value="front">Yalnız ön</option></select></label></div>
 <button class="primary" id="solve" disabled>Görünümü güncelle</button>
 </form>
 <p id="message" role="status" aria-live="polite">Kalıp ve döküm hazırlanıyor…</p>
 <button id="save" disabled>Yeni sürüm kaydet</button>
-<dl><dt>Bel çevresi</dt><dd>82 cm</dd><dt>Kemer eni</dt><dd>4 cm</dd><dt>Etek çevresi</dt><dd id="ratio">—</dd></dl>
+<div class="tools"><button id="undo">Geri al</button><button id="redo">Yinele</button></div>
+<dl><dt>Kemer çevresi</dt><dd id="belt">—</dd><dt>Etek çevresi</dt><dd id="ratio">—</dd></dl>
 <small>Simülasyon önizlemesi. Kesim ve beden uyumu için fiziksel prova gerekir.</small>
 </aside>
+</div>
+<div class="files">
+<button id="export">PDF + DXF + SVG</button><button id="file">Tasarımı indir</button>
+<button id="load">Tasarım aç</button><input id="upload" type="file" accept=".json" hidden>
+<button id="star">Favorilere ekle</button><input id="search" placeholder="Favorilerde ara" aria-label="Favorilerde ara"><span id="matches"></span>
 </div>
 </main>
 <script type="module" src="/app.js"></script>

@@ -3,7 +3,9 @@ import argparse, hashlib, json, os, re, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from design import pack, unpack, inputs, validate as validate_recipe, digest
-from estimate import predict
+def estimate_available():
+    return (ROOT/'hem-model.json').is_file() and (ROOT/'estimate.py').is_file()
+
 from shelf import Shelf
 from network import Network, account
 PROFILE = None
@@ -232,6 +234,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,json.dumps(result).encode())
             if self.path=='/estimate':
                 r=validate_recipe(body)
+                if not estimate_available():
+                    return self.send(200,b'{"mm":null}')
+                from estimate import predict
                 y=predict(r['body'],r['fabric'],r['cm'])
                 return self.send(200,json.dumps(dict(mm=y)).encode())
             if self.path in ('/export','/file','/scene'):
@@ -248,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
                 return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
-            payload = json.dumps(dict(document=obj,versions=versions(),actor=PROFILE),allow_nan=False).encode()
+            payload = json.dumps(dict(document=obj,versions=versions(),actor=PROFILE,estimate=estimate_available()),allow_nan=False).encode()
         except PermissionError as e:
             return self.send(403,json.dumps(dict(error=str(e))).encode())
         except ValueError as e:

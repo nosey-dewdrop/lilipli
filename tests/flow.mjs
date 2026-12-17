@@ -367,6 +367,11 @@ try{
     assert.deepEqual(errors,[])
     record('PASS local discovery, save, follow, remix and attribution')
   }
+  if(!fs.existsSync(join(root,'hem-model.json'))){
+    const logData=fs.readFileSync(join(out,'process.log'),'utf8')
+    assert(!logData.includes('POST /estimate')&&!logData.includes(' 500 '))
+    record('PASS no requests for missing model')
+  }
   record('PASS')
 } catch(err){
   record(String(err))

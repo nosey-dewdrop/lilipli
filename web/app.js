@@ -4,7 +4,7 @@ import {viewport} from './view.js'
 const $=id=>document.getElementById(id)
 const view=viewport(document.querySelector('canvas'),mark,trace)
 const input=$('length'), select=$('versions')
-let empty=false
+let empty=false,estimate=false
 let current, baseline, ticket=0, url
 $('reset').onclick=view.reset
 
@@ -167,6 +167,7 @@ async function request(path,body){
     const data=await res.json()
     if(ticket!==id)return
     if(!res.ok)throw Error(data.error)
+    estimate=data.estimate
     const d=data.document
     if(data.actor&&$('social').hidden){
       $('social').hidden=false
@@ -219,8 +220,9 @@ input.oninput=$('body').onchange=$('fabric').onchange=$('print').onchange=()=>{
   controls(false)
   message('Yeni ölçüyü görmek için görünümü güncelleyin.')
   const id=ticket
+  if(!estimate||empty)return
   post('/estimate',recipe()).then(r=>r.json()).then(p=>{
-    if(id===ticket)message('Tahmini etek yüksekliği '+(p.mm/10).toFixed(1)+' cm. Döküm için güncelleyin.')
+    if(id===ticket&&Number.isFinite(p.mm))message('Tahmini etek yüksekliği '+(p.mm/10).toFixed(1)+' cm. Döküm için güncelleyin.')
   }).catch(()=>{})
 }
 document.querySelector('form').onsubmit=e=>{

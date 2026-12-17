@@ -43,7 +43,7 @@ Rust API’si `lilipli::skirt(55)` ve CLI aynı hesabı kullanır. [Kalıp](src/
 
 Tarayıcı testi için Node.js 22 ve Chrome veya Chromium gerekir. Gerekirse `CHROME` değişkenine tarayıcının çalıştırılabilir dosyasını ver. `tests/run ../lilipli-test-01` yeni bir çıktı dizininde kayıt, yeniden açma, ikinci düzenleme ve hatalı giriş davranışını sınar.
 
-Bu prototip yalnızca 40–75 cm aralığında tam sayı boyları ve sabit bir mankeni destekler. SVG dikiş payı içermez. Kumaş kalibre edilmedi. Simülasyon fiziksel prova yerine geçmez.
+Bu prototip yalnızca 40–75 cm aralığında tam sayı boyları ve referans manken veya 68–90 cm bel çevresi destekler. Tekil SVG dikiş payı içermez. Kumaş kalibre edilmedi. Simülasyon fiziksel prova yerine geçmez.
 
 ## Üretim paketi
 
@@ -73,3 +73,23 @@ uv pip install --python .venv/bin/python -r requirements-test.txt
 python3 tests/sample.py tarama.jsonl
 .venv/bin/python tests/train.py tarama.jsonl yeni-model.json
 ```
+
+## Swift ve WebAssembly
+
+Mac’te Swift örneği aynı Rust motorunu [C başlığı](sdk/lilipli.h) üzerinden çağırır. Belleği motor yönetir. Sonucu aynı iş parçacığındaki sonraki çağrıdan önce kopyala.
+
+```sh
+cargo rustc --lib --release --offline --locked --crate-type staticlib
+swiftc -import-objc-header sdk/lilipli.h sdk/Smoke.swift target/release/liblilipli.a -o target/swift-smoke
+./target/swift-smoke
+```
+
+[JavaScript SDK](sdk/wasm.mjs) için Rust’ta wasm32-unknown-unknown hedefi gerekir. Aşağıdaki test Node’da iki çözümün tüm köşelerini yerel CLI ile karşılaştırır.
+
+```sh
+cargo build --release --locked --offline
+rustc --edition=2024 --target wasm32-unknown-unknown --crate-type cdylib -O src/lib.rs -o target/lilipli.wasm
+node tests/wasm.mjs target/lilipli.wasm target/release/lilipli
+```
+
+Tarayıcıda `const solve = await createEngine(await (await fetch("lilipli.wasm")).arrayBuffer())` sonrasında `solve(55, 80, "firm")` kullanılır. Hesap eşzamanlıdır. Arayüzde kullanım için ayrı bir Worker önerilir. Atölye hâlen sunucudaki yerel CLI’ı kullanır. iOS ve simülatör için statik kütüphane derlendi. Cihazda denenmedi.

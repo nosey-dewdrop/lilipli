@@ -5,6 +5,7 @@ mod sewing;
 mod pattern;
 mod form;
 mod physics;
+mod bridge;
 use pattern::*;
 use form::*;
 use physics::*;

@@ -50,7 +50,7 @@ export class Space {
     new ResizeObserver(() => this.render()).observe(canvas)
   }
   render() {
-    const { clientWidth: w, clientHeight: h } = this.canvas
+    const { width: w, height: h } = this.canvas.getBoundingClientRect()
     if (!w || !h) return
     const c = this.camera
     this.scale = Math.max(970 / h, 650 / w) / this.zoom

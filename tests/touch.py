@@ -69,6 +69,36 @@ with sync_playwright() as pw:
             assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             p.screenshot(path=out / f"{width}.png", full_page=True)
             print(width, height, p.inner_text("#meta"), flush=True)
+            p.tap("#new")
+            wait()
+            p.select_option("#avatar", value="1")
+            wait()
+            p.tap("#shoulder")
+            wait()
+            p.tap("#home")
+            wait()
+            scene = p.locator("#scene")
+            scene.scroll_into_view_if_needed()
+            box = scene.bounding_box()
+            scale = min(box["width"] / 650, box["height"] / 970)
+            for x, y in [(-50, 360), (40, 365), (30, 435), (-45, 445)]:
+                scene.tap(
+                    position=dict(
+                        x=box["width"] / 2 + x * scale, y=box["height"] / 2 + (y - 400) * scale
+                    )
+                )
+                wait()
+            p.tap("#close3")
+            wait()
+            p.tap("#flatten")
+            wait()
+            assert "1 parça" in p.inner_text("#meta")
+            p.tap("#save")
+            wait()
+            design = json.loads((home / "v2.json").read_bytes())["design"]
+            assert len(design["panels"][0]["patch"]["anchors"]) == 4
+            p.screenshot(path=out / f"{width}-form.png", full_page=True)
+            print(width, height, design["form"], flush=True)
             p.close()
         finally:
             proc.send_signal(signal.SIGINT)

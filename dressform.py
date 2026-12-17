@@ -10,6 +10,7 @@ import numpy as np
 from shapely import Polygon, Point
 
 VERSION = "tailor-1"
+MEASURED = "anny-1"
 N = 48
 STEP = 20
 PERIOD = N * STEP
@@ -57,12 +58,24 @@ HEIGHT = (len(SECTIONS) - 1) * STEP
 
 
 @lru_cache(maxsize=3)
-def form(size):
+def form(size, version=VERSION):
+    if version not in (VERSION, MEASURED):
+        raise ValueError("Bilinmeyen manken.")
+    if version == MEASURED:
+        from pathlib import Path
+        import json
+
+        radial = json.loads(Path(__file__).with_name("anny-1.json").read_bytes())
     vertices = []
-    for y, width, front, back, dy, shift in SECTIONS:
+    for row, (y, width, front, back, dy, shift) in enumerate(SECTIONS):
         for i in range(N):
             t = 2 * math.pi * i / N
             s, c = math.sin(t), math.cos(t)
+            if version == MEASURED:
+                r = radial[row][i]
+                centre = np.interp(534 - y * 0.74, [-130, 0, 200, 300, 450, 535], [0, 10, 35, 30, 0, 0])
+                vertices.append([r * s, y * 0.74, r * c + centre])
+                continue
             x = width * s
             # Twin bust and scapular pads. A recessed centre back and different
             # anterior/posterior slopes keep even the horizontal sections distinct.
@@ -80,7 +93,7 @@ def form(size):
             faces.extend([[a, b, b + N], [a, b + N, a + N]])
     # Caps close the collision volume, but are not drafting surfaces.
     end = len(vertices)
-    vertices.extend([[0, SECTIONS[0][0], -12 * size], [0, SECTIONS[-1][0], 0]])
+    vertices.extend([[0, vertices[0][1], -12 * size], [0, vertices[-1][1], 0]])
     for i in range(N):
         k = (i + 1) % N
         faces.extend([[end, k, i], [end + 1, end - N + i, end - N + k]])
@@ -93,7 +106,7 @@ def form(size):
         np.add.at(normals, faces[:, k], fn)
     normals /= np.linalg.norm(normals, axis=1)[:, None]
     return dict(
-        version=VERSION,
+        version=version,
         cols=N,
         step=STEP,
         rows=len(SECTIONS),
@@ -160,7 +173,17 @@ def patch(body, points):
     return np.array(list(ids), float), xyz, np.array(cells), np.array(fraction), centres
 
 
-def solve(uv, xyz, faces, weights):
+@lru_cache(maxsize=1)
+def has_igl():
+    from importlib.metadata import version, PackageNotFoundError
+
+    try:
+        return version("libigl") == "2.6.3" and version("scipy") == "1.18.1"
+    except PackageNotFoundError:
+        return False
+
+
+def solve(uv, xyz, faces, weights, method="arap"):
     """Free-boundary local/global isometric fit. Each triangle has a metric
     frame in mm. Fit gradients to proper rotations with one fixed translation."""
     t = xyz[faces]
@@ -181,6 +204,28 @@ def solve(uv, xyz, faces, weights):
     du /= np.linalg.norm(du, axis=1)[:, None]
     axes = np.stack([np.column_stack([du[:, 1], -du[:, 0]]), du], axis=1)
     basis = axes @ basis
+    if method == "lscm":
+        if not has_igl():
+            raise ValueError("LSCM için libigl 2.6.3 ve scipy 1.18.1 gerekli.")
+        try:
+            import igl
+        except ImportError as exc:
+            raise ValueError("libigl açılamadı. ARAP seçin.") from exc
+        B = igl.boundary_loop(faces)
+        if len(B) < 3:
+            raise ValueError("LSCM için açık sınır gerekir.")
+        anchors = B[[0, len(B) // 2]]
+        candidate, _ = igl.lscm(xyz, faces, anchors, uv[anchors])
+        # LSCM is defined only up to similarity. Match area and orient to chart.
+        u, _, vt = np.linalg.svd((candidate - candidate.mean(0)).T @ (uv - uv.mean(0)))
+        candidate = candidate @ (u @ vt)
+        det = np.linalg.det(basis @ candidate[faces])
+        if not np.isfinite(det).all() or det.min() <= 0:
+            raise ValueError("LSCM katlandı. Bölün veya ARAP seçin.")
+        candidate *= np.sqrt(area.sum() / (area @ det))
+        return candidate, basis, area
+    if method != "arap":
+        raise ValueError("Açınım yöntemi geçersiz.")
     weighted = basis.transpose(0, 2, 1) * area[:, None, None]
     stiffness = np.zeros((len(uv), len(uv)))
     np.add.at(stiffness, (faces[:, :, None], faces[:, None, :]), weighted @ basis)
@@ -251,13 +296,13 @@ def table(p):
     return np.array(data["flat"]), np.array(data["xyz"]), np.array(data["faces"], dtype=int)
 
 
-def develop(region, size, offset, ease, grain, limit, shear, origin):
+def develop(region, size, offset, ease, grain, limit, shear, origin, version=VERSION, method="arap"):
     from workshop import part
 
-    body = form(size)
+    body = form(size, version)
     points = region["points"]
     uv, xyz, faces, weights, centres = patch(body, points)
-    flat, basis, areas = solve(uv, xyz, faces, weights)
+    flat, basis, areas = solve(uv, xyz, faces, weights, method)
     metrics, total = audit(flat, faces, basis, areas, grain)
     # Ease is a deliberate cross-grain enlargement, excluded from the fit error.
     theta = math.radians(grain)
@@ -305,6 +350,7 @@ def develop(region, size, offset, ease, grain, limit, shear, origin):
     highlight = mapping(tab, coords)
     surface = [sample(body, q, offset + 2) for q in coords]
     info = dict(
+        method=method,
         warp=float(abs(metrics[:, 0]).max()),
         weft=float(abs(metrics[:, 1]).max()),
         shear=float(abs(metrics[:, 2]).max()),
@@ -328,7 +374,7 @@ def develop(region, size, offset, ease, grain, limit, shear, origin):
     )
     p["report"] = info
     p["patch"] = dict(
-        version=VERSION,
+        version=version,
         size=size,
         offset=offset,
         outline=points,
@@ -344,11 +390,11 @@ def develop(region, size, offset, ease, grain, limit, shear, origin):
 
 def validate_patch(p):
     data = p["patch"]
-    if data["version"] != VERSION or data["size"] not in (1, 0.88, 1.15):
+    if data["version"] not in (VERSION, MEASURED) or data["size"] not in (1, 0.88, 1.15):
         raise ValueError("Manken sürümü desteklenmiyor.")
     if not 0 <= data["offset"] <= 80 or len(data["flat"]) > 1300:
         raise ValueError("Yüzey ölçeğini kontrol edin.")
-    body = form(data["size"])
+    body = form(data["size"], data["version"])
     if [anchor(q) for q in data["outline"]] != data["anchors"]:
         raise ValueError("Yüzey bağı kayıp.")
     xy, xyz, faces = table(p)
@@ -416,7 +462,18 @@ def prepare(d, op):
     for region in d["regions"]:
         if region["id"] not in ids:
             continue
-        p = develop(region, d["avatar"], op["offset"], op["ease"], grain, limit, shear, [right, 145])
+        p = develop(
+            region,
+            d["avatar"],
+            op["offset"],
+            op["ease"],
+            grain,
+            limit,
+            shear,
+            [right, 145],
+            d["form"],
+            op.get("method", "arap"),
+        )
         p["name"] = "Yüzey " + str(len(d["panels"]) + len(panels) + 1)
         p["report"]["region"] = region["id"]
         if op.get("previous"):
@@ -428,7 +485,11 @@ def prepare(d, op):
     for p in panels:
         if op["auto"]:
             for q in d["panels"]:
-                if not q.get("patch"):
+                if (
+                    not q.get("patch")
+                    or q["patch"]["version"] != d["form"]
+                    or q["patch"]["size"] != d["avatar"]
+                ):
                     continue
                 for a in p["edges"]:
                     for b in q["edges"]:

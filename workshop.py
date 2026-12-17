@@ -142,7 +142,7 @@ def validate(d):
         require(type(seq) == list and len(seq) <= 1024, "Çizgi çok uzun.")
         for q in seq:
             vec(q)
-    require(d.get("form") in (None, tailor.VERSION), "Manken sürümü geçersiz.")
+    require(d.get("form") in (None, tailor.VERSION, tailor.MEASURED), "Manken sürümü geçersiz.")
     if d.get("form"):
         for q in d.get("pen", []):
             tailor.anchor(q)
@@ -821,7 +821,8 @@ def mesh(d):
         lengths=lengths,
         issues=issues,
         profile=profile(d["avatar"]) if d["avatar"] and not d.get("form") else [],
-        body=tailor.form(d["avatar"]) if d.get("form") and d["avatar"] else None,
+        lscm=tailor.has_igl(),
+        body=tailor.form(d["avatar"], d["form"]) if d.get("form") and d["avatar"] else None,
     )
 
 

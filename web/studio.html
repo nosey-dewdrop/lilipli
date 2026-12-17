@@ -23,6 +23,7 @@
           <option value=".88">Dar</option>
           <option value="1.15">Geniş</option>
           <option value="classic">Dönel</option>
+          <option value="anny-1">Anny · 0.6.2</option>
         </select>
         <button id="run" class="solid">▷ Başlat</button><button id="reset">Yerleşim</button>
       </h2>
@@ -36,9 +37,9 @@
         <canvas id="scene"></canvas>
         <div class="hint" id="start3">Manken ekle veya masada bir sınır çiz</div>
         <div class="zoom">
-          <button id="shoulder">Omuz</button><button id="rear">Sırt</button><button id="left">↶ 20°</button
-          ><button id="right">↷ 20°</button><button id="less">−</button><button id="more">＋</button
-          ><button id="home">Ortala</button>
+          <button id="focus3">Yaklaş</button><button id="shoulder">Omuz</button><button id="rear">Sırt</button
+          ><button id="left">↶ 20°</button><button id="right">↷ 20°</button><button id="less">−</button
+          ><button id="more">＋</button><button id="home">Ortala</button>
         </div>
       </div>
       <footer>
@@ -77,6 +78,12 @@
         <label>Mesafe · mm<input type="number" id="offset" value="8" min="0" max="80" /></label
         ><label>Bolluk · %<input type="number" id="ease" value="0" min="0" max="25" /></label>
         <div id="quality">
+          <label
+            >Yöntem<select id="method">
+              <option value="arap">ARAP</option>
+              <option value="lscm">LSCM · libigl</option>
+            </select></label
+          >
           <label>Çözgü yönü °<input type="number" id="fiber" value="0" /></label>
           <label>Uzama sınırı ± %<input type="number" id="limit" value="6" /></label>
           <label>Kayma sınırı ± °<input type="number" id="shear" value="6" /></label>

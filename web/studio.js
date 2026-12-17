@@ -11,7 +11,7 @@ const space = new Space($('scene')),
 let proposal = [],
   previous = null
 function reports() {
-  if (proposal.length) return proposal
+  if (proposal.length) return proposal.filter((p) => p.report.failed)
   return D.panels.filter((p) => p.patch && (p.id === pid || p.report.comparison))
 }
 function summary() {
@@ -21,15 +21,20 @@ function summary() {
   if (!ps.length) return
   const comp = ps.find((p) => p.report.comparison)?.report.comparison
   const signed = (v) => v.map((n, i) => n.toFixed(2) + (i === 2 ? '°' : '%')).join(' / ')
-  const top = ps.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
+  const top =
+    !proposal.length && panel()?.patch
+      ? panel().report
+      : ps.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
   out.classList.toggle('error', !!proposal.length)
   out.textContent =
+    (top.method || 'arap').toUpperCase() +
+    ' · ' +
     (proposal.length ? 'Taslak · sınır aşıldı' : 'İlk açınım') +
     ' · ' +
     (top.worst + 1) +
     '. üçgen\nÇözgü / atkı / kayma / alan\n' +
     signed(top.local) +
-    '\nEn yüksek |sapma|\n' +
+    '\nParça içi en yüksek |sapma|\n' +
     signed([top.warp, top.weft, top.shear, top.area]) +
     '\nBolluk +%' +
     top.ease +
@@ -153,7 +158,7 @@ async function rebuild(d, op = null, history = true) {
     say('Turuncu bölge sınırı aşıyor. Noktayı düzeltin veya bölüp yeniden açın.', true)
     return
   }
-  if (op?.kind === 'flatten') previous = null
+  if (op?.kind === 'flatten' || !result.design.regions.length) previous = null
   if (history) {
     carry(result, op)
     undo.push([D, pid, eid])
@@ -204,6 +209,7 @@ async function load(data) {
   pid = eid = A = B = mergeId = null
   active = new Set(data.design.regions.map((r) => r.id))
   $('correct').checked = false
+  $('method').value = 'arap'
   mode = data.design.panels.length ? 'edit' : 'poly'
   tool = 'orbit'
   view = [0, 0, 800]
@@ -212,6 +218,11 @@ async function load(data) {
   space.zoom = 1
   space.target = 400
   await rebuild(data.design, null, false)
+  if (M.body && M.nodes.length) {
+    const [x, z] = M.nodes.reduce(([u, v], q) => [u + q[0], v + q[2]], [0, 0])
+    if (Math.hypot(x, z) > 25 * M.nodes.length) space.angle = Math.atan2(x, z)
+    space.render()
+  }
   if (D.panels.length) fit()
   say(
     D.migrationWarning ||
@@ -323,10 +334,20 @@ function draw() {
   for (const id of ['file', 'export', 'publish']) $(id).disabled = dirty || !doc.version
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
+  $('focus3').hidden = !M.nodes.length && !D.regions.length
   $('quality').hidden = !M.body
+  $('method').options[1].disabled = !M.lscm
+  $('method').options[1].textContent = M.lscm ? 'LSCM · libigl' : 'LSCM · kurulu değil'
   $('contact').hidden = !M.body
   summary()
-  $('avatar').value = D.avatar && !D.form ? 'classic' : D.avatar === 0.88 ? '.88' : String(D.avatar || 0)
+  $('avatar').value =
+    D.form === 'anny-1'
+      ? 'anny-1'
+      : D.avatar && !D.form
+        ? 'classic'
+        : D.avatar === 0.88
+          ? '.88'
+          : String(D.avatar || 0)
   $('start2').hidden = !!proposal.length || !!D.panels.length || !!D.draft.length
   $('start3').hidden = !!D.avatar || !!D.panels.length
   $('props').hidden = !p
@@ -815,7 +836,7 @@ function table(preview = D) {
       2,
     ) + label([x + 25 * u, y + 29 * u], '100 mm')
   out += '<g pointer-events="none">'
-  for (const p of reports()) {
+  for (const p of proposal.length ? proposal : reports()) {
     const r = p.report
     if (proposal.length)
       out +=
@@ -1029,11 +1050,12 @@ svg.onpointercancel = () => {
 $('avatar').onchange = () =>
   locked(async () => {
     await edit((d) => {
-      const legacy = $('avatar').value === 'classic'
+      const legacy = $('avatar').value === 'classic',
+        measured = $('avatar').value === 'anny-1'
       if ((d.regions.length || d.pen?.length) && d.avatar && !!d.form === legacy && $('avatar').value !== '0')
         throw Error('Önce çizimi tamamlayın.')
-      d.avatar = legacy ? 1 : num('avatar') || null
-      if (d.avatar && !legacy) d.form = 'tailor-1'
+      d.avatar = legacy || measured ? 1 : num('avatar') || null
+      if (d.avatar && !legacy) d.form = measured ? 'anny-1' : 'tailor-1'
       else {
         delete d.form
         delete d.penAnchors
@@ -1098,6 +1120,7 @@ click('flatten', async () => {
     grain: num('fiber'),
     limit: num('limit'),
     shear: num('shear'),
+    method: $('method').value,
     previous,
   })
   fit()
@@ -1233,6 +1256,28 @@ function zoom3(k) {
 }
 click('more', () => zoom3(1.25))
 click('less', () => zoom3(0.8))
+click('focus3', () => {
+  const points = M.nodes.length
+    ? M.nodes
+    : D.regions.flatMap((r) =>
+        r.points.map((a) => {
+          const v = space.at(a)
+          return [v.x, -v.y, v.z]
+        }),
+      )
+  if (!points.length) throw Error('Önce alanı kapatın veya bir parça çizin.')
+  const ys = points.map((a) => a[1])
+  space.target = (Math.max(...ys) + Math.min(...ys)) / 2
+  const extent = Math.max(
+    310,
+    Math.max(...ys) - Math.min(...ys),
+    2 *
+      Math.max(...points.map(([x, _, z]) => Math.abs(x * Math.cos(space.angle) - z * Math.sin(space.angle)))),
+  )
+  space.zoom = Math.min(2.4, 560 / extent)
+  space.pitch = 0
+  space.render()
+})
 click('shoulder', () => {
   space.pitch = Math.PI / 3
   space.target = 140
@@ -1496,6 +1541,9 @@ async function inspect(file) {
   })
   const result = await res.json()
   if (!res.ok) throw Error(result.error)
+  // Nesting sorts by piece dimensions. The inspector follows stable design IDs.
+  const order = new Map(D.panels.map((p, i) => [p.id, i]))
+  result.pieces.sort((a, b) => order.get(a.id) - order.get(b.id))
   $('source').textContent =
     'v' + result.version + ' · ' + result.checksum.slice(0, 10) + ' · ' + result.seams.length + ' dikiş'
   options(

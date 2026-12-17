@@ -60,12 +60,22 @@ def verify(blob, packet):
         assert svg.attrib["width"].endswith("mm") and "100 mm" in "".join(svg.itertext())
         doc = ezdxf.read(io.StringIO(z.read("pieces.dxf").decode()))
         assert doc.units == ezdxf.units.MM
+        assert "M0 -7v4m0 -2h100m0 -2v4" in z.read("pieces.svg").decode()
+        assert any(
+            e.dxf.start.distance(e.dxf.end) == 100 and e.dxf.start.y == 6
+            for e in doc.modelspace().query("LINE")
+        )
+        assert any(
+            e.dxf.text == "100 mm / v" + str(plan["version"]) for e in doc.modelspace().query("TEXT")
+        )
+        assert "100 mm · v" + str(plan["version"]) in "".join(svg.itertext())
         entities = {e.dxf.layer: e for e in doc.modelspace().query("LWPOLYLINE")}
         assert len(plan["pieces"]) == len(d["panels"])
         errors = []
         for p in plan["pieces"]:
             pid = p["id"]
             q = next(x for x in d["panels"] if x["id"] == pid)
+            assert p["name"] == q["name"] and p["grain_deg"] == q["grain"] and p["fold"] == q["fold"]
             assert p["count"] == q["count"] and p["allowance"] == q["allowance"]
             assert len(p["marks"]) >= 3 * sum(s[k][0] == pid for s in d["seams"] for k in ("a", "b"))
             if q.get("darts"):
@@ -97,7 +107,10 @@ def verify(blob, packet):
             for page in pages:
                 for a, b in [(page.mediabox.width, width), (page.mediabox.height, height)]:
                     assert abs(float(a) * 25.4 / 72 - b) < 0.001
-                assert "100 mm" in page.extract_text()
+                assert (
+                    "100 mm" in page.extract_text()
+                    and "Lilipli v" + str(plan["version"]) in page.extract_text()
+                )
                 if any(p.get("darts") for p in plan["pieces"]):
                     assert "P1" in page.extract_text()
                 content = page.get_contents().get_data()
@@ -221,9 +234,79 @@ def run(page):
     go(home)
     click("new")
     snap("empty")
+    if "--views" in sys.argv:
+        import dressform as form
+
+        body = form.form(1)
+        measurements = []
+        for n, (yaw, tilt) in enumerate([(0, 0), (20, 0), (20, 60)], 1):
+            click("new")
+            choose("avatar", 1)
+            if yaw:
+                click("right")
+            if tilt:
+                click("shoulder")
+            center, scale = (140, 1.48) if tilt else (400, 1)
+            a, b = math.radians(yaw), math.radians(tilt)
+            queries = [[45, 92], [98, 92], [98, 130], [45, 130]]
+            for q in queries:
+                x, y, z = form.sample(body, q)
+                point(
+                    screen(
+                        x * math.cos(a) - z * math.sin(a),
+                        center
+                        + (y - center) * math.cos(b)
+                        + (x * math.sin(a) + z * math.cos(a)) * math.sin(b),
+                    )
+                )
+            click("close3")
+            snap("view" + str(n))
+            click("flatten")
+            click("save")
+            piece = read("ada", n)["design"]["panels"][0]
+            paths = w.paths(piece)
+            lengths = [line.length for line in paths.values()]
+            err = max(
+                math.dist(form.sample(body, x), form.sample(body, y))
+                for x, y in zip(queries, piece["patch"]["outline"])
+            )
+            print("view", yaw, tilt, err, lengths)
+            assert err < 0.01
+            measurements.append(lengths)
+        assert max(max(v) - min(v) for v in zip(*measurements)) < 0.01
+        click("new")
+        choose("avatar", 1)
+        center, scale = 400, 1
+        for _ in range(5):
+            click("right")
+        side = [[255, 296], [255, 355], [367, 357], [367, 292]]
+        for k, q in enumerate(side):
+            if k == 2:
+                click("rear")
+            x, y, z = form.sample(body, q)
+            a = math.radians(100 if k < 2 else 180)
+            point(screen(x * math.cos(a) - z * math.sin(a), y))
+        click("close3")
+        click("flatten")
+        click("save")
+        patch = read("ada", 4)["design"]["panels"][0]["patch"]
+        assert (
+            len(patch["outline"]) == len(side)
+            and max(math.dist(a, b) for a, b in zip(side, patch["outline"])) < 0.01
+        )
+        snap("side-to-back")
+        for name in ("atelier-v2", "atelier-dart"):
+            p.set_input_files("#upload", root / "examples" / (name + ".json"))
+            wait()
+            p.set_input_files("#upload", root / "examples" / (name + ".zip"))
+            wait()
+            assert p.locator("#check").is_visible()
+            snap(name)
+            click("leave")
+        return
     if "--form" in sys.argv:
         click("save")
-        choose("avatar", 1)
+        choose("avatar", 5 if alt else 1)
         if alt:
             click("rear")
             for x, y in [(-116, 146), (-45, 108), (28, 169), (39, 278), (-80, 323)]:
@@ -248,11 +331,14 @@ def run(page):
                 point(screen(x, y))
             click("close3")
         snap("drawn")
+        if "--igl" in sys.argv:
+            p.select_option("#method", "lscm")
         if not alt:
             p.fill("#limit", "11")
             p.fill("#shear", "9")
             click("flatten", True)
             assert "sınır aşıldı" in p.inner_text("#dev")
+            click("focus3", True)
             snap("proposal")
             click("split")
             snap("divided")
@@ -267,18 +353,48 @@ def run(page):
         choose("edge", 0 if alt else 2)
         click("bendEdge")
         snap("curve-edit")
+        if not alt:
+            click("home")
         mode("pin")
         point(screen(-60, 164) if alt else screen(29, 176))
         if not alt:
             point(screen(-21, 177))
             point(screen(96, 182))
+        click("focus3")
         p.check("#self")
         click("run")
         p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
         pause(1250)
         click("run")
+        assert "adım" in p.inner_text("#live")
         snap("contact")
         click("reset")
+        if not alt:
+            click("home")
+            mode("style")
+            point(screen(23, 221))
+            point(screen(50, 232))
+            click("focus3")
+            snap("style")
+            click("cutsew")
+            snap("joined")
+            joined = int(p.inner_text("#live").split()[3])
+            assert "4 parça" in p.inner_text("#meta")
+            p.locator("#pairs .row").last.get_by_text("Sök").click()
+            wait()
+            snap("apart")
+            assert int(p.inner_text("#live").split()[3]) < joined
+            click("run")
+            p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+            pause(700)
+            click("run")
+            snap("free")
+            click("undo")
+            click("redo")
+            for _ in range(4):
+                click("undo")
+            click("reset")
+            assert "3 parça · 2 dikiş" in p.inner_text("#meta")
     else:
         mode("curve")
         contour = (
@@ -468,6 +584,15 @@ def run(page):
     click("save")
     assert version(2)
     original = read("ada", 2)
+    if "--form" in sys.argv:
+        panels = original["design"]["panels"]
+        assert all(t["pins"] for t in panels)
+        assert (len(panels), len(original["design"]["seams"])) == ((1, 0) if alt else (3, 2))
+        if not alt:
+            c = next(t["report"]["comparison"] for t in panels if "comparison" in t["report"])
+            assert abs(c["after"][0]) < abs(c["before"][0]) * 0.4
+            print("same location", c)
+
     stop()
     go(start("ada"))
     assert version(2)
@@ -520,6 +645,11 @@ def run(page):
     click("save")
     snap("remix")
     changed = read("deniz", 2)
+    if "--form" in sys.argv:
+        assert all(
+            t["report"]["method"] == ("lscm" if "--igl" in sys.argv else "arap")
+            for t in changed["design"]["panels"]
+        )
     assert changed["credit"]["source"] == original["checksum"]
     assert read("ada", 2) == original
     assert changed["design"]["seams"] == original["design"]["seams"]
@@ -573,6 +703,20 @@ def run(page):
         assert len(converted["panels"]) == 5 and len(converted["seams"]) > 100
         assert not w.validate(converted)[2]
         snap("legacy-cut")
+    if "--form" in sys.argv:
+        stop()
+        go(start("selin"))
+        p.set_input_files("#upload", out / "lilipli-v2.lilipli.json")
+        wait()
+        assert read("selin", 1)["design"] == changed["design"]
+        p.set_input_files("#upload", path)
+        wait()
+        assert p.locator("#checkPanel option").first.get_attribute("value") == first["id"]
+        p.select_option("#checkPanel", value=first["id"])
+        p.select_option("#checkEdge", value=first["edges"][edge_no]["id"])
+        assert abs(float(p.inner_text("#readout").split()[-2]) - target) < 0.1
+        snap("clean")
+        click("leave")
     assert not errors, errors
 
 

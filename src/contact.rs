@@ -282,7 +282,15 @@ impl Contacts {
     }
 }
 fn add(row: &mut Row, delta: V) {
+    // Depenetration is not an impulse. Translate Verlet history too and
+    // remove only the component of velocity going into the obstacle.
+    if row[6] == 0. {
+        return;
+    }
+    let n = unit(delta);
+    let incoming = dot(at(row) - V(row[3], row[4], row[5]), n).min(0.);
     for (i, x) in delta.array().iter().enumerate() {
         row[i] += x * row[6];
+        row[i + 3] += x * row[6] + incoming * n.array()[i];
     }
 }

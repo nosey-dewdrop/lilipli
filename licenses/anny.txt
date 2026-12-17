@@ -1,0 +1,10 @@
+anny-1.json contains radial measurements of the default neutral Anny 0.6.2
+torso, sampled, trimmed and smoothed by anny_form.py. Distances are mm.
+Source https://pypi.org/project/anny/0.6.2/
+Reference https://github.com/naver/anny/tree/8f35dc2
+Romain Brégier et al., Human Mesh Modeling for Anny Body, ECCV 2026.
+The optional generator calls Anny on the CPU. No Python implementation,
+rig, learned weights, original human mesh, SMPL-X or SOMA assets are shipped.
+Anny code © 2025 NAVER Corp., Apache 2.0. MPFB2 data CC0 1.0.
+https://github.com/naver/anny/blob/8f35dc2/src/anny/data/mpfb2/LICENSE.md
+https://www.apache.org/licenses/LICENSE-2.0

@@ -2,11 +2,24 @@
 
 ## Wander · yüzey deneyi
 
-Damla’nın kabul ölçütü, boş başlayıp farklı açılardan çizilen alanı aynı gövdede ölçülü kalıba ve simülasyona taşımak. Bu atölye teknik prototip. Ürün akışı, platform, estetik ve aşama kararı açık. Dönel profil yalnız eski kayıtların ve karşılaştırmanın yolu.
+Kabul ölçütü, boş başlayıp farklı açılardan çizilen alanı aynı gövdede ölçülü kalıba ve simülasyona taşımak. Bu atölye teknik prototip. Ürün akışı, platform, estetik ve aşama kararı açık. Dönel profil yalnız eski kayıtların ve karşılaştırmanın yolu.
 
 **Terzi → Omuz → 3D kalem → Alanı kapat → Kalıba aç**. Çözgü ve atkı için yüzde, kayma için derece sınırını deney öncesi seç. Turuncu noktada aşım varsa yön ve konumla **Böl**, yeniden aç ve mavi noktayı karşılaştır. **Yedir** kararını dikiş başına ver. Kontrol değerleri kumaş sertifikası değildir.
 
-[Kalem](web/space.js) → [üçgen metrikleri](dressform.py) → [belge ve ağ](workshop.py) → [temas](src/contact.rs) → [kalıp](production.py). İlk yerel iki profil ve ZIP deneyi geçti. Sıradaki iş hazır gövdeyle karşılaştırma ve temiz tekrardır.
+[Kalem](web/space.js) → [üçgen metrikleri](dressform.py) → [belge ve ağ](workshop.py) → [temas](src/contact.rs) → [kalıp](production.py). [Yönlü gerinim referansı](licenses/garment-flattening.txt) · [Anny kesitleri](licenses/anny.txt) · [Sayısal kontrol](tests/wander.py). İlk yerel koşuda iki profil, boş profilde paket ölçümü ve üç kamera geçti. İlk açık iş temiz kurulumdaki tekrardır.
+
+**Seçenekler.** ARAP, NumPy ile yerel dönme ve global en küçük kareler adımları kullanır. LSCM için isteğe bağlı [libigl 2.6.3](https://pypi.org/project/libigl/2.6.3/) ve SciPy kur. İki sınır noktalı çözümü yüzey alanına ölçekliyoruz. Aynı 121 üçgende Terzi gövdesinde en yüksek mutlak çözgü hatası ARAP ile %20,27 ve LSCM ile %22,02. Anny kesitlerinde %6,26 ve %4,71. Yöntem seçimi açık. [Anny 0.6.2](anny_form.py) nötr MPFB2 gövdesinden 36 × 48 yarıçapı çevrimdışı ölçer. İki manken de kurulumda hazır. Anny, PyTorch ve libigl olmadan kaydı düzenleyebilir ve kalıp alabilirsin.
+
+```sh
+# Önce aşağıdaki ./setup-export ve ./launch adımları. Tekrar sınamaları için
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python tests/atelier.py on-kontrol --form --video
+.venv/bin/python tests/atelier.py acilar --views
+uv pip install --python .venv/bin/python --only-binary=:all: --no-deps scipy==1.18.1 libigl==2.6.3
+.venv/bin/python tests/atelier.py sirt-kontrol --form --alt --igl
+.venv/bin/python tests/wander.py --igl on-kontrol/*.lilipli.json sirt-kontrol/*.lilipli.json
+```
 
 ## Önceki serbest atölye
 

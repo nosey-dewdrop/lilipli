@@ -58,3 +58,12 @@ target/release/lilipli 55 80 firm > etek.json
 uv pip install --python .venv/bin/python -r requirements-test.txt
 .venv/bin/python tests/exports.py
 ```
+
+## Döküm öncesi yükseklik tahmini
+
+`python3 estimate.py 80 soft 58` komutu 80 cm vücut beli, yumuşak kumaş ve 58 cm etek için ortalama etek ucu yüksekliğini mm olarak tahmin eder. 60 sentetik çözüme uydurulan küçük regresyonun, eğitimde bulunmayan üç bedenin 30 simülasyonundaki ortalama mutlak hatası 0,25 mm oldu. Doğrusal modelde 0,96 mm, yerçekimi altında hiç esnemeyen dik boy hesabında 3,90 mm ölçüldü. Bunlar yalnızca bu çözücünün hesaplarına göre farklardır. Fiziksel giysi ölçümü yapılmadı. 3D geometri her zaman fizik motorundan gelir.
+
+```sh
+python3 tests/sample.py tarama.jsonl
+.venv/bin/python tests/train.py tarama.jsonl yeni-model.json
+```

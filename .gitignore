@@ -10,3 +10,7 @@ __pycache__/
 /RESEARCH.md
 /STATUS.md
 /.env*
+/.venv/
+/.uv-cache/
+*.sqlite*
+*.lilipli.json

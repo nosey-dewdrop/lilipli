@@ -1,0 +1,170 @@
+"""One millimetre layout shared by SVG, DXF and tiled vector print output."""
+import argparse, io, json, math, re, zipfile
+from pathlib import Path
+from shapely import Polygon, Point, constrained_delaunay_triangles
+from shapely.affinity import translate
+import ezdxf
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.lib.units import mm
+
+def layout(doc, allowance=10, width=1500):
+    if doc['unit']!='m' or not 1<=allowance<=30 or not 400<=width<=3000:
+        raise ValueError('Check units, allowance and roll width')
+    shapes=[]
+    template=doc['template']
+    for panel in template['panels']:
+        pid=panel['id']
+        if not re.fullmatch('[a-zA-Z0-9_-]+',pid) or any(p['id']==pid for p in shapes):
+            raise ValueError('Invalid or duplicate panel')
+        line=Polygon([(x*1000,y*1000) for x,y in panel['points']])
+        if not line.is_valid or line.area<=0:
+            raise ValueError('Invalid contour '+pid)
+        cut=line.buffer(allowance,join_style='mitre')
+        if cut.geom_type!='Polygon' or cut.interiors or not cut.covers(line):
+            raise ValueError('Invalid offset '+pid)
+        triangles=constrained_delaunay_triangles(line)
+        if abs(triangles.area-line.area)>1e-5 or not line.covers(triangles):
+            raise ValueError('Invalid panel triangulation')
+        notches=[]
+        for m in template.get('notches',[]):
+            if m['edge'].split('.')[0]==pid:
+                point=Point(*(c*1000 for c in m['point_m']))
+                if line.boundary.distance(point)>0.01:
+                    raise ValueError('Detached notch')
+                notches.append(point)
+        shapes.append(dict(id=pid,sew=line,cut=cut,triangles=triangles,notches=notches))
+    # Keep grain vertical. Search non-overlapping rows without rotating pieces.
+    rows=[]
+    pieces=[]
+    for p in sorted(shapes,key=lambda p:-p['cut'].bounds[3]+p['cut'].bounds[1]):
+        left,top,right,bottom=p['cut'].bounds
+        w,h=right-left,bottom-top
+        if w>width:
+            raise ValueError('Roll too narrow for '+p['id'])
+        row=next((r for r in rows if r[0]+w<=width and h<=r[2]),None)
+        if row is None:
+            row=[0,sum(r[2]+5 for r in rows),h]
+            rows.append(row)
+        dx,dy=row[0]-left,row[1]-top
+        row[0]+=w+5
+        def moved(shape):
+            return translate(shape,dx,dy)
+        cut=moved(p['cut'])
+        sew=moved(p['sew'])
+        if any(cut.intersects(Polygon(q['cut'])) for q in pieces):
+            raise ValueError('Overlapping pieces')
+        cx,cy=sew.centroid.coords[0]
+        g=(sew.bounds[3]-sew.bounds[1])*0.22
+        pieces.append(dict(id=p['id'],cut=list(cut.exterior.coords),sew=list(sew.exterior.coords),
+            grain=[(cx,cy-g),(cx,cy+g)],marks=[moved(m).coords[0] for m in p['notches']],
+            area_mm2=sew.area,triangles=len(p['triangles'].geoms),offset_mm=[dx,dy]))
+    if not pieces:
+        raise ValueError('No pieces')
+    return dict(unit='mm',version=doc.get('version'),checksum=doc.get('checksum'),
+        spec=doc['spec'],seams=template['seams'],allowance=allowance,roll_width=width,
+        width=max(r[0]-5 for r in rows),height=rows[-1][1]+rows[-1][2],pieces=pieces)
+
+def svg(plan):
+    w,h=plan['width']+20,plan['height']+20
+    lines=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="-10 -10 {w} {h}" fill="none" stroke-width=".5">']
+    for p in plan['pieces']:
+        lines.append(f'<g id="{p["id"]}">')
+        for layer,color in [('cut','#182b30'),('sew','#147969'),('grain','#666')]:
+            coords=' '.join(f'{x:.4f},{y:.4f}' for x,y in p[layer])
+            lines.append(f'<polyline data-role="{layer}" stroke="{color}" points="{coords}"/>')
+        for x,y in p['marks']:
+            lines.append(f'<circle cx="{x}" cy="{y}" r="1.5" stroke="black"/>')
+        x,y=p['grain'][0]
+        lines.append(f'<text x="{x+4}" y="{y+5}" font-size="5" fill="#222">{p["id"]}</text></g>')
+    return '\n'.join(lines+['</svg>'])
+
+def dxf(plan):
+    doc=ezdxf.new('R2010',units=ezdxf.units.MM)
+    m=doc.modelspace()
+    for p in plan['pieces']:
+        for key in ['cut','sew','grain','marks']:
+            name=p['id']+'_'+key
+            doc.layers.add(name)
+            att={'layer':name}
+            if key=='marks':
+                for x,y in p[key]:
+                    m.add_circle((x,-y),1.5,dxfattribs=att)
+            else:
+                pts=p[key] if key=='grain' else p[key][:-1]
+                m.add_lwpolyline([(x,-y) for x,y in pts],close=key!='grain',dxfattribs=att)
+    buf=io.StringIO()
+    doc.write(buf)
+    return buf.getvalue()
+
+def pdf(plan,paper):
+    out=io.BytesIO()
+    w,h={'A4':(210,297),'A0':(841,1189)}[paper]
+    tw,th=w-24,h-36
+    overlap=10
+    cols=max(1,math.ceil((plan['width']-overlap)/(tw-overlap)))
+    rows=max(1,math.ceil((plan['height']-overlap)/(th-overlap)))
+    canvas=Canvas(out,pagesize=(w*mm,h*mm),invariant=True)
+    for row in range(rows):
+        for col in range(cols):
+            x0,y0=col*(tw-overlap),row*(th-overlap)
+            canvas.saveState()
+            canvas.scale(mm,mm)
+            canvas.setFont('Helvetica',3)
+            canvas.drawString(12,h-11,f"Lilipli v{plan['version']}  |  {paper}  {row+1}/{rows} - {col+1}/{cols}  |  100%  |  overlap 10 mm")
+            canvas.setLineWidth(.25)
+            canvas.line(12,10,112,10)
+            for x in [12,112]:canvas.line(x,8,x,12)
+            canvas.drawString(116,9,'100 mm')
+            canvas.translate(12,h-18)
+            canvas.scale(1,-1)
+            canvas.rect(0,0,tw,th)
+            bounds=canvas.beginPath()
+            bounds.rect(0,0,tw,th)
+            canvas.clipPath(bounds,stroke=0)
+            canvas.translate(-x0,-y0)
+            for p in plan['pieces']:
+                for key in ['cut','sew','grain']:
+                    path=canvas.beginPath()
+                    path.moveTo(*p[key][0])
+                    for point in p[key][1:]:path.lineTo(*point)
+                    canvas.setDash([3,2] if key=='sew' else [])
+                    canvas.drawPath(path)
+                for x,y in p['marks']:canvas.circle(x,y,1.5)
+                canvas.saveState()
+                canvas.scale(1,-1)
+                x,y=p['grain'][0]
+                canvas.drawString(x+4,-y-5,p['id'])
+                canvas.restoreState()
+            canvas.restoreState()
+            canvas.showPage()
+    canvas.save()
+    return out.getvalue(),[rows,cols]
+
+def package(doc,allowance=10,width=1500):
+    plan=layout(doc,allowance,width)
+    buf=io.BytesIO()
+    plan['tiles']={}
+    with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
+        for paper in ['A4','A0']:
+            data,plan['tiles'][paper]=pdf(plan,paper)
+            z.writestr(paper+'.pdf',data)
+        z.writestr('pieces.svg',svg(plan))
+        z.writestr('pieces.dxf',dxf(plan))
+        z.writestr('layout.json',json.dumps(plan,allow_nan=False,indent=2))
+    return buf.getvalue()
+
+if __name__=='__main__':
+    arg=argparse.ArgumentParser()
+    arg.add_argument('source',type=Path)
+    arg.add_argument('output',type=Path)
+    arg.add_argument('--allowance',type=int,default=10)
+    arg.add_argument('--width',type=int,default=1500)
+    args=arg.parse_args()
+    packet=json.loads(args.source.read_bytes())
+    if 'checksum' in packet:
+        from app import checksum
+        content=dict(packet)
+        tag=content.pop('checksum')
+        if tag!=checksum(content):raise ValueError('Revision checksum mismatch')
+    blob=package(packet,args.allowance,args.width)
+    with args.output.open('xb') as f:f.write(blob)

@@ -38,3 +38,23 @@ Rust API’si `lilipli::skirt(55)` ve CLI aynı hesabı kullanır. [Kalıp](src/
 Tarayıcı testi için Node.js 22 ve Chrome veya Chromium gerekir. Gerekirse `CHROME` değişkenine tarayıcının çalıştırılabilir dosyasını ver. `tests/run ../lilipli-test-01` yeni bir çıktı dizininde kayıt, yeniden açma, ikinci düzenleme ve hatalı giriş davranışını sınar.
 
 Bu prototip yalnızca 40–75 cm aralığında tam sayı boyları ve sabit bir mankeni destekler. SVG dikiş payı içermez. Kumaş kalibre edilmedi. Simülasyon fiziksel prova yerine geçmez.
+
+## Üretim paketi
+
+Aşağıdaki isteğe bağlı yol Python 3.12 ve uv veya pip kullanır. Kurulumda sabitlenmiş paketler indirilir. Rust motoru bunlardan bağımsızdır.
+
+```sh
+./setup-export
+cargo build --offline --locked --release
+target/release/lilipli 55 80 firm > etek.json
+.venv/bin/python production.py etek.json kalip.zip --width 1500 --allowance 10
+```
+
+55 cm boy, 80 cm vücut beli, 4 cm bolluk ve tok kumaş örneği. Kumaş seçenekleri `soft` ve `firm`. Yerleşim en ve pay değerleri mm cinsindendir. Arşiv kesim hattı, dikiş çizgisi, iplik yönü, çentikler, SVG, DXF, A0 ve A4 sayfaları ile yerleşim kaydını içerir. %100 ölçekte basıp 100 mm cetveli kontrol et. Düz sıra yerleşimi fireyi en aza indirmez. Tek tip pay, fermuar ve katlama gibi üretim ayrıntılarını kapsamaz.
+
+[Shapely 2.1.2](https://pypi.org/project/shapely/2.1.2/) ve GEOS ofset ve kısıtlı üçgenleme, [ezdxf 1.4.3](https://pypi.org/project/ezdxf/1.4.3/) DXF, [ReportLab 4.4.4](https://pypi.org/project/reportlab/4.4.4/) PDF için [production.py](production.py) tarafından çağrılır. Özgün bildirimler [licenses](licenses) altında. Testte PDF okumak için [pypdf 6.6.2](https://pypi.org/project/pypdf/6.6.2/) kullanılır.
+
+```sh
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python tests/exports.py
+```

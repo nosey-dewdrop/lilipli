@@ -57,3 +57,43 @@ if __name__=='__main__':
     try:layout(d)
     except ValueError:pass
     else:raise AssertionError('self-crossing panel accepted')
+
+    import copy
+    d=json.loads(subprocess.check_output([ROOT/'target/release/lilipli','55','80','firm']))
+    for bad in ['pair','length','waist','side']:
+        broken=copy.deepcopy(d)
+        template=broken['template']
+        if bad=='pair':
+            template['seams'][0][1],template['seams'][1][1]=template['seams'][1][1],template['seams'][0][1]
+        if bad=='length':template['lengths_m'][0][0]+=.001
+        if bad=='waist':broken['spec']['waist_m']+=.01
+        if bad=='side':template['panels'][2]['points'][-1][1]+=.001
+        try:layout(broken)
+        except ValueError:pass
+        else:raise AssertionError(bad)
+    original=copy.deepcopy(d)
+    try:layout(d,width=500)
+    except ValueError as e:assert 'narrow' in str(e)
+    else:raise AssertionError('large piece fits narrow roll')
+    with zipfile.ZipFile(io.BytesIO(package(d,width=500,centre=True))) as z:
+        plan=json.loads(z.read('layout.json'))
+        assert plan['width']<=500 and plan['centre']
+        assert len(plan['pieces'])==6 and len(plan['cut_chains'])==8
+        assert all(abs(j['length_m']-.55)<1e-8 for j in plan['joins'])
+        assert sum(len(p['marks']) for p in plan['pieces'])==10
+        assert len(ET.fromstring(z.read('pieces.svg')))==6
+        dx=ezdxf.read(io.StringIO(z.read('pieces.dxf').decode()))
+        assert len(dx.modelspace().query('LWPOLYLINE'))==18
+        from shapely import Polygon
+        from shapely.ops import unary_union
+        for pid in ('front','back'):
+            restored=[]
+            for piece in plan['pieces']:
+                if piece['id'].startswith(pid+'-'):
+                    x,y=piece['offset_mm']
+                    restored.append(Polygon([(a-x,b-y) for a,b in piece['sew']]))
+            panel=next(p for p in d['template']['panels'] if p['id']==pid)
+            ref=Polygon([(1000*a,1000*b) for a,b in panel['points']])
+            assert unary_union(restored).symmetric_difference(ref).area<1e-6
+        assert d==original
+        print('500 mm roll, split and rejoin',plan['height'])

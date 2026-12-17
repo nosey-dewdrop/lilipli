@@ -52,7 +52,7 @@ dd{margin:0;text-align:right}
 .extra select{padding:5px;width:108px}
 .tools,.files{display:flex;gap:6px;margin-top:10px}
 .files{flex-wrap:wrap;align-items:center;margin-top:16px}
-.files input{width:160px;padding:10px;font:inherit;background:white;border-radius:8px}
+.files input:not([type=checkbox]){width:160px;padding:10px;font:inherit;background:white;border-radius:8px}
 .files input[hidden]{display:none}
 .tools button{padding:5px;font-size:13px}
 aside h2{margin-bottom:10px}

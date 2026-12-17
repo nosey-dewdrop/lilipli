@@ -178,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                     from production import package
                 except ImportError:
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
-                return self.send(200,package(d),'application/zip')
+                return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
             payload = json.dumps(dict(document=obj,versions=versions()),allow_nan=False).encode()
         except ValueError as e:

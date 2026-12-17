@@ -1,17 +1,18 @@
 """One millimetre layout shared by SVG, DXF and tiled vector print output."""
 import argparse, io, json, math, re, zipfile
 from pathlib import Path
+from cutting import cut_plan
 from shapely import Polygon, Point, constrained_delaunay_triangles
 from shapely.affinity import translate
 import ezdxf
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.units import mm
 
-def layout(doc, allowance=10, width=1500):
+def layout(doc, allowance=10, width=1500, centre=False):
     if doc['unit']!='m' or not 1<=allowance<=30 or not 400<=width<=3000:
         raise ValueError('Check units, allowance and roll width')
     shapes=[]
-    template=doc['template']
+    template=cut_plan(doc,centre)
     for panel in template['panels']:
         pid=panel['id']
         if not re.fullmatch('[a-zA-Z0-9_-]+',pid) or any(p['id']==pid for p in shapes):
@@ -61,6 +62,7 @@ def layout(doc, allowance=10, width=1500):
     if not pieces:
         raise ValueError('No pieces')
     return dict(unit='mm',version=doc.get('version'),checksum=doc.get('checksum'),
+        centre=centre,joins=template.get('joins',[]),cut_chains=template.get('chains',[]),
         spec=doc['spec'],seams=template['seams'],allowance=allowance,roll_width=width,
         width=max(r[0]-5 for r in rows),height=rows[-1][1]+rows[-1][2],pieces=pieces)
 
@@ -140,8 +142,8 @@ def pdf(plan,paper):
     canvas.save()
     return out.getvalue(),[rows,cols]
 
-def package(doc,allowance=10,width=1500):
-    plan=layout(doc,allowance,width)
+def package(doc,allowance=10,width=1500,centre=False):
+    plan=layout(doc,allowance,width,centre)
     buf=io.BytesIO()
     plan['tiles']={}
     with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
@@ -159,6 +161,7 @@ if __name__=='__main__':
     arg.add_argument('output',type=Path)
     arg.add_argument('--allowance',type=int,default=10)
     arg.add_argument('--width',type=int,default=1500)
+    arg.add_argument('--centre',action='store_true')
     args=arg.parse_args()
     packet=json.loads(args.source.read_bytes())
     if 'checksum' in packet:
@@ -166,5 +169,5 @@ if __name__=='__main__':
         content=dict(packet)
         tag=content.pop('checksum')
         if tag!=checksum(content):raise ValueError('Revision checksum mismatch')
-    blob=package(packet,args.allowance,args.width)
+    blob=package(packet,args.allowance,args.width,args.centre)
     with args.output.open('xb') as f:f.write(blob)

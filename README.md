@@ -103,3 +103,12 @@ EXTENDED=1 tests/run ../lilipli-genis-01
 ```
 
 Son komut üretim kurulumunu ve boş bir çıktı yolu gerektirir. Gerçek motoru ve Chromium’u yeniden başlatır. [390 px](screenshots/phone.png) ve [820 px](screenshots/tablet.png) görüntüleri Chromium’da boyut ve kalem basıncı benzetimiyle alındı. Apple Pencil ve Safari henüz sınanmadı.
+
+**Orta dikişle 6 parça** seçeneği yalnızca üretim paketini değiştirir. [Örnek SVG](examples/centre.svg) 55 cm boy ve 80 cm bel için atölyeden çıkarıldı. [Kesim modülü](cutting.py) iki etek panelini ortadan ayırır. Yeni dikişleri ve kemer bağlantılarını `layout.json` içinde `joins` ve `cut_chains` alanlarına yazar. Asıl dört parça ve 3D simülasyon korunur. Ek dikişlerin sertliği simüle edilmez.
+
+```sh
+target/release/lilipli 55 80 firm > etek.json
+.venv/bin/python production.py etek.json dar.zip --width 500 --centre
+```
+
+500 mm eninde ruloya bu örneğin tek parça ön paneli sığmaz. Altı parçalı yerleşim 10 mm payla yaklaşık 2608 mm uzunluk ister. Yıkama çekmesi, desen eşleme ve kumaş kenar payı bu hesaba girmez.

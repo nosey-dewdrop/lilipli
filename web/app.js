@@ -223,10 +223,11 @@ $('redo').onclick=()=>move(future,history)
 for(const key of ['export','file'])$(key).onclick=async()=>{
   const {version,checksum}=current
   try{
-    const r=await post('/'+key,{version,checksum})
+    const centre=key==='export'&&$('centre').checked
+    const r=await post('/'+key,{version,checksum,centre})
     const link=document.createElement('a')
     link.href=URL.createObjectURL(await r.blob())
-    link.download='lilipli-v'+version+(key==='file'?'.lilipli.json':'.zip')
+    link.download='lilipli-v'+version+(centre?'-6p':'')+(key==='file'?'.lilipli.json':'.zip')
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),3000)
   }catch(e){message(e.message,true)}

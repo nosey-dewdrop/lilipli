@@ -39,6 +39,7 @@ def inputs(doc):
         fabric=doc['spec'].get('fabric','soft'),flare=round(doc['spec']['sector_rad']*100),print=doc.get('print','plain'),lines=doc.get('lines',[])))
 
 def pack(doc,remix=False):
+    if doc.get('schema')==2:return workshop_packet(doc,remix)
     data=dict(format='lilipli-skirt-1',source=doc['checksum'],version=doc['version'],
               origin=doc.get('origin'),remix=remix,recipe=inputs(doc))
     if doc.get('credit'):
@@ -51,7 +52,7 @@ def unpack(packet):
     if type(packet)!=dict or set(packet)-{'credit','geometry'}!={'format','source','version','origin','remix','recipe','digest'}:
         raise ValueError('Geçersiz belge.')
     d=dict(packet)
-    if d.pop('digest')!=digest(d) or d['format']!='lilipli-skirt-1':
+    if d.pop('digest')!=digest(d) or d['format'] not in ('lilipli-skirt-1','lilipli-workshop-2'):
         raise ValueError('Belge özeti veya sürümü uyuşmuyor.')
     if type(d['version'])!=int or d['version']<1 or type(d['remix'])!=bool:
         raise ValueError('Sürüm veya izin geçersiz.')
@@ -67,4 +68,14 @@ def unpack(packet):
                 or type(c['version'])!=int or c['version']<1 or
                 not all(isinstance(c[k],str) and re.fullmatch('[a-f0-9]{64}',c[k]) for k in ('post','source'))):
             raise ValueError('Atıf geçersiz.')
+    if d['format']=='lilipli-workshop-2':
+        from workshop import validate as check
+        check(d['recipe'])
+        return d['recipe']
     return validate(d['recipe'])
+
+def workshop_packet(doc,remix=False):
+    data=dict(format='lilipli-workshop-2',source=doc['checksum'],version=doc['version'],
+              origin=doc.get('origin'),remix=remix,recipe=doc['design'])
+    if doc.get('credit'):data['credit']=doc['credit']
+    return dict(data,digest=digest(data))

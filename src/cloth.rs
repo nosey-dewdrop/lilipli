@@ -156,3 +156,48 @@ mod tests {
         assert!(drape(&mut v, &invalid, &fixed, 10, 16, 0.98, |_| {}).is_err());
     }
 }
+
+/// Live material-space solver. Rows are x,y,z, previous x,y,z (mm),
+/// inverse relative particle mass and per-step velocity retention.
+pub fn advance(rows: &mut [[f64;8]], links: &[Link], body: &[[f64;2]], steps:usize) {
+    for _ in 0..steps {
+        for p in rows.iter_mut().filter(|p| p[6]>0.) {
+            for j in 0..3 {
+                let x=p[j];
+                p[j]+=(x-p[j+3])*p[7];
+                p[j+3]=x;
+            }
+            p[1]+=9810.*DT*DT;
+        }
+        for pass in 0..8 {
+            for j in 0..links.len() {
+                let l=links[if pass%2==0 {j} else {links.len()-j-1}];
+                let (a,b)=(rows[l.a],rows[l.b]);
+                let free=a[6]+b[6];
+                if free==0. {continue;}
+                let d=V(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+                let length=d.norm();
+                if length<1e-10 {continue;}
+                let shift=d*(l.k*(1.-l.length/length)/free);
+                for (i,x) in shift.array().iter().enumerate(){
+                    rows[l.a][i]+=x*a[6];
+                    rows[l.b][i]-=x*b[6];
+                }
+            }
+            for p in rows.iter_mut().filter(|p|p[6]>0.){
+                p[1]=p[1].min(870.);
+                for pair in body.windows(2){
+                    let [[y,r],[z,s]]=[pair[0],pair[1]];
+                    if p[1]<y || p[1]>z {continue;}
+                    let limit=r+(s-r)*(p[1]-y)/(z-y)+3.;
+                    let dist=p[0].hypot(p[2]);
+                    if dist<limit && dist>1e-8 {
+                        p[0]*=limit/dist;
+                        p[2]*=limit/dist;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}

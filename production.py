@@ -8,12 +8,84 @@ import ezdxf
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.units import mm
 
+from html import escape
+from shapely import LineString
+from shapely.affinity import rotate
+from shapely.ops import substring
+
+def patterns(doc):
+    import workshop as w
+    d=doc['design']
+    lines,lens,issues=w.validate(d)
+    if d.get('draft') or d.get('regions') or d.get('trace'):issues.append('Açık çizimleri tamamlayın.')
+    if issues:raise ValueError(' '.join(issues))
+    result=[]
+    for p in d['panels']:
+        pid=p['id']
+        line=w.boundary(p)
+        margin=p['allowance']
+        cut=line.buffer(margin,join_style='mitre')
+        if not cut.is_valid or cut.geom_type!='Polygon' or cut.interiors or not cut.buffer(1e-6).covers(line):
+            raise ValueError('Geçersiz kesim hattı '+pid)
+        # A swallowed inward notch may disappear entirely in a valid GEOS buffer.
+        if margin and any(cut.exterior.distance(Point(q))>margin*1.6 for q in line.exterior.coords):
+            raise ValueError('İçbükey köşede paylar örtüşüyor. Payı azaltın.')
+        fold=p.get('fold')
+        if fold:
+            edge=lines[pid,fold]
+            if len(edge.coords)!=2:raise ValueError('Kat için düz kenar seçin.')
+            a,b=edge.coords
+            x,y=[(v-u)/edge.length*60000 for u,v in zip(a,b)]
+            for k in (1,-1):
+                half=Polygon([(a[0]+x*i-y*j*k,a[1]+y*i+x*j*k) for i,j in [(-1,0),(1,0),(1,1),(-1,1)]])
+                if half.buffer(.0001).covers(line):break
+            else:raise ValueError('Kat hattı parçayı bölüyor.')
+            cut=cut.intersection(half)
+        marks=[]
+        tags=[]
+        def mark(edge,t,label):
+            pt=lines[pid,edge].interpolate(t,normalized=True)
+            marks.append(pt)
+            tags.append(label)
+        for e in p['edges']:
+            for t in e.get('marks',[]):mark(e['id'],t,'V')
+            if e['id']==fold:mark(fold,.5,'KAT')
+        for i,s in enumerate(d['seams'],1):
+            for side in ('a','b'):
+                q,e,a,b=s[side]
+                if q==pid:
+                    for t,text in [(a,'>'),((a+b)/2,'~' if s['ease'] else ''),(b,'|')]:
+                        mark(e,t,'D'+str(i)+text)
+        if cut.geom_type!='Polygon':raise ValueError('Kat payı geçersiz.')
+        result.append(dict(id=pid,sew=line,cut=cut,triangles=constrained_delaunay_triangles(line),
+            notches=marks,info=dict(name=p['name'],count=p['count'],allowance=margin,grain_deg=p['grain'],
+            fold=fold,tags=tags,edges=[dict(id=e['id'],length_mm=lines[pid,e['id']].length,
+            points=list(lines[pid,e['id']].coords)) for e in p['edges']])))
+    return result,dict(seams=d['seams'],lengths_mm=lens)
+
+def grainline(shape,degrees):
+    pt=shape.representative_point()
+    ray=rotate(LineString([(pt.x,pt.y-40000),(pt.x,pt.y+40000)]),degrees,pt)
+    seg=ray.intersection(shape)
+    if seg.geom_type!='LineString':
+        seg=next(s for s in seg.geoms if s.distance(pt)<1e-6 and s.geom_type=='LineString')
+    return list(substring(seg,.2,.8,normalized=True).coords)
+
+def caption(p):
+    if 'name' not in p:return p['id']
+    return f"{p['name']} ×{p['count']} / {p['allowance']:g} mm"
+
 def layout(doc, allowance=10, width=1500, centre=False):
-    if doc['unit']!='m' or not 1<=allowance<=30 or not 400<=width<=3000:
+    studio=doc.get('schema')==2
+    if studio:
+        shapes,template=patterns(doc)
+        if not 400<=width<=3000:raise ValueError('En geçersiz.')
+    elif doc['unit']!='m' or not 1<=allowance<=30 or not 400<=width<=3000:
         raise ValueError('Check units, allowance and roll width')
-    shapes=[]
-    template=cut_plan(doc,centre)
-    for panel in template['panels']:
+    if not studio:
+        shapes=[]
+        template=cut_plan(doc,centre)
+    for panel in template.get('panels',[]):
         pid=panel['id']
         if not re.fullmatch('[a-zA-Z0-9_-]+',pid) or any(p['id']==pid for p in shapes):
             raise ValueError('Invalid or duplicate panel')
@@ -59,16 +131,22 @@ def layout(doc, allowance=10, width=1500, centre=False):
         pieces.append(dict(id=p['id'],cut=list(cut.exterior.coords),sew=list(sew.exterior.coords),
             grain=[(cx,cy-g),(cx,cy+g)],marks=[moved(m).coords[0] for m in p['notches']],
             area_mm2=sew.area,triangles=len(p['triangles'].geoms),offset_mm=[dx,dy]))
+        if studio:
+            pieces[-1].update(p['info'])
+            pieces[-1]['grain']=grainline(sew,p['info']['grain_deg'])
     if not pieces:
         raise ValueError('No pieces')
     return dict(unit='mm',version=doc.get('version'),checksum=doc.get('checksum'),
         centre=centre,joins=template.get('joins',[]),cut_chains=template.get('chains',[]),
-        spec=doc['spec'],seams=template['seams'],allowance=allowance,roll_width=width,
+        spec=dict(lengths_mm=template['lengths_mm']) if studio else doc['spec'],seams=template['seams'],allowance=None if studio else allowance,roll_width=width,
         width=max(r[0]-5 for r in rows),height=rows[-1][1]+rows[-1][2],pieces=pieces)
 
 def svg(plan):
     w,h=plan['width']+20,plan['height']+20
+    if plan['allowance'] is None:w=max(130,w)
     lines=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="-10 -10 {w} {h}" fill="none" stroke-width=".5">']
+    if plan['allowance'] is None:
+        lines.append(f'<path stroke="black" d="M0 -7v4m0 -2h100m0 -2v4"/><text x="102" y="-3" fill="black" font-size="4">100 mm · v{plan["version"]}</text>')
     for p in plan['pieces']:
         lines.append(f'<g id="{p["id"]}">')
         for layer,color in [('cut','#182b30'),('sew','#147969'),('grain','#666')]:
@@ -76,8 +154,10 @@ def svg(plan):
             lines.append(f'<polyline data-role="{layer}" stroke="{color}" points="{coords}"/>')
         for x,y in p['marks']:
             lines.append(f'<circle cx="{x}" cy="{y}" r="1.5" stroke="black"/>')
+        for (x,y),tag in zip(p['marks'],p.get('tags',[])):
+            lines.append(f'<text x="{x+2}" y="{y-2}" fill="#542" font-size="3">{escape(tag)}</text>')
         x,y=p['grain'][0]
-        lines.append(f'<text x="{x+4}" y="{y+5}" font-size="5" fill="#222">{p["id"]}</text></g>')
+        lines.append(f'<text x="{x+4}" y="{y+5}" font-size="5" fill="#222">{escape(caption(p))}</text></g>')
     return '\n'.join(lines+['</svg>'])
 
 def dxf(plan):
@@ -94,6 +174,14 @@ def dxf(plan):
             else:
                 pts=p[key] if key=='grain' else p[key][:-1]
                 m.add_lwpolyline([(x,-y) for x,y in pts],close=key!='grain',dxfattribs=att)
+        if 'tags' in p:
+            for (x,y),tag in zip(p['marks'],p['tags']):
+                m.add_text(tag,height=3).set_placement((x+2,2-y))
+            x,y=p['grain'][0]
+            m.add_text(caption(p),height=4).set_placement((x+3,-y))
+    if plan['allowance'] is None:
+        m.add_line((0,6),(100,6))
+        m.add_text('100 mm / v'+str(plan['version']),height=3).set_placement((105,6))
     buf=io.StringIO()
     doc.write(buf)
     return buf.getvalue()
@@ -120,6 +208,10 @@ def pdf(plan,paper):
             canvas.translate(12,h-18)
             canvas.scale(1,-1)
             canvas.rect(0,0,tw,th)
+            for x in [5,tw-5]:
+                for y in [5,th-5]:
+                    canvas.line(x-3,y,x+3,y)
+                    canvas.line(x,y-3,x,y+3)
             bounds=canvas.beginPath()
             bounds.rect(0,0,tw,th)
             canvas.clipPath(bounds,stroke=0)
@@ -135,7 +227,9 @@ def pdf(plan,paper):
                 canvas.saveState()
                 canvas.scale(1,-1)
                 x,y=p['grain'][0]
-                canvas.drawString(x+4,-y-5,p['id'])
+                canvas.drawString(x+4,-y-5,caption(p).translate(str.maketrans('İıŞşĞğ','IiSsGg')))
+                for (mx,my),tag in zip(p['marks'],p.get('tags',[])):
+                    canvas.drawString(mx+2,2-my,tag)
                 canvas.restoreState()
             canvas.restoreState()
             canvas.showPage()
@@ -164,7 +258,10 @@ if __name__=='__main__':
     arg.add_argument('--centre',action='store_true')
     args=arg.parse_args()
     packet=json.loads(args.source.read_bytes())
-    if 'checksum' in packet:
+    if packet.get('format')=='lilipli-workshop-2':
+        from design import unpack
+        packet=dict(schema=2,design=unpack(packet),version=packet['version'],checksum=packet['source'])
+    elif 'checksum' in packet:
         from app import checksum
         content=dict(packet)
         tag=content.pop('checksum')

@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
 DATA = Path(os.environ.get('LILIPLI_HOME', ROOT/'.lilipli')).resolve()
 LOCK = threading.Lock()
-STATIC = {'/reference.js':'web/reference.js','/': 'web/index.html', '/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
+STATIC = {'/':'web/index.html','/skirt':'web/index.html',**{
+    '/'+name:'web/'+name for name in ['studio.js','studio.css','space.js','vendor/three.core.min.js','vendor/three.module.min.js']},
+    '/reference.js':'web/reference.js','/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
 
 def fingerprint():
     digest = hashlib.sha256()
@@ -38,7 +40,7 @@ def read(n):
     if tag != checksum(data):
         raise ValueError('Kayıt içeriği değişmiş. Sürüm doğrulanamadı.')
     data['checksum'] = tag
-    if data['version'] != n or data['schema'] != 1 or data['spec']['length_cm'] != data['cm']:
+    if data['version'] != n or data['schema'] not in (1,2) or (data['schema']==1 and data['spec']['length_cm'] != data['cm']):
         raise ValueError('Sürüm bilgisi tutarsız.')
     return data
 
@@ -94,6 +96,10 @@ def compute(cm,body=0,fabric='soft',flare=82,**opts):
     return dict(obj,cm=cm,engine=key,unit='m',avatarId='lilipli-form-v1')
 
 def restore(packet,credit=None):
+    if packet.get('format')=='lilipli-workshop-2':
+        data=dict(design=unpack(packet),schema=2,source=packet['source'],sourceVersion=packet['version'],origin=packet['origin'] or packet['source'])
+        if credit or packet.get('credit'):data['credit']=credit or packet['credit']
+        return save(data,None)
     data=compute(**unpack(packet))
     if 'geometry' in packet and packet['geometry']!=digest([data['template'],data['cloth']]):
         raise ValueError('Motor bu sürümün geometrisini yeniden üretemedi. Kayıt açılmadı.')
@@ -134,8 +140,32 @@ def social(route,body):
 
 def request(route,body):
     with LOCK:
+        if route in ('/studio','/build','/commit','/convert'):
+            import workshop as w
+            if route=='/build':return w.operate(body['design'],body.get('op'))
+            if route=='/studio':
+                n=body.get('version')
+                if not n:
+                    n=next((k for k in reversed(versions()) if read(k)['schema']==2),None)
+                if n is None:return dict(design=w.empty(),version=None)
+                doc=read(n)
+                if doc['schema']==2:return doc
+                return dict(design=w.migrate(doc),legacy=n,checksum=doc['checksum'],version=None)
+            if route=='/convert':
+                packet=body['packet']
+                if packet['format']=='lilipli-workshop-2':return restore(packet)
+                return dict(design=w.migrate(compute(**unpack(packet))),version=None,source=packet['source'])
+            parent=body.get('parent')
+            data=dict(schema=2,design=body['design'])
+            w.mesh(data['design'])
+            if parent:
+                old=read(parent)
+                if old['checksum']!=body['checksum']:raise ValueError('Kaynak sürüm değişmiş.')
+                data.update(source=old['checksum'],origin=old.get('origin') or old['checksum'])
+                if old.get('credit'):data['credit']=old['credit']
+            return save(data,parent)
         if route=='/open':
-            nums = versions()
+            nums = [n for n in versions() if read(n)['schema']==1]
             if not nums:
                 return save(compute(65),None)
             return read(body.get('version') or nums[-1])
@@ -210,12 +240,16 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         if host not in (f'localhost:{port}',f'127.0.0.1:{port}') or \
            self.headers.get('Origin') not in (None,'http://'+host) or \
-           self.headers.get_content_type() != 'application/json':
+           self.headers.get_content_type() != ('application/octet-stream' if self.path=='/step' else 'application/json'):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
-            if not 0 < size <= 2097152:
+            if not 0 < size <= (6000000 if self.path=='/step' else 2097152):
                 raise ValueError('İstek boyutu geçersiz.')
+            if self.path=='/step':
+                proc=subprocess.run([ENGINE,'--step'],input=self.rfile.read(size),capture_output=True,timeout=5)
+                if proc.returncode:raise ValueError('Fizik çerçevesi geçersiz.')
+                return self.send(200,proc.stdout,'application/octet-stream')
             body=json.loads(self.rfile.read(size))
             if self.path=='/reference':
                 import base64
@@ -253,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
                 return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
-            payload = json.dumps(dict(document=obj,versions=versions(),actor=PROFILE,estimate=estimate_available()),allow_nan=False).encode()
+            payload = json.dumps(dict(document=obj,versions=versions() if self.path in ('/studio','/commit','/convert','/remix') else ([] if self.path=='/build' else [n for n in versions() if read(n)['schema']==1]),actor=PROFILE,estimate=estimate_available()),allow_nan=False).encode()
         except PermissionError as e:
             return self.send(403,json.dumps(dict(error=str(e))).encode())
         except ValueError as e:

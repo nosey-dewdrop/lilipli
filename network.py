@@ -45,12 +45,16 @@ class Network:
         packet=pack(doc,remix)
         unpack(packet)
         key=digest([self.actor,packet['digest']])
-        cloth=doc['cloth']
-        columns=cloth['columns']
-        rings=[cloth['vertices'][i:i+columns] for i in range(0,len(cloth['vertices']),columns)]
-        # Front projection in a fixed orthographic view, with the original hem.
-        profile=[min(row) for row in rings]+rings[-1][:columns//2+1]+[max(row) for row in reversed(rings)]
-        outline=[[round(50+100*x),round(110-100*y)] for x,y,z in profile]
+        if doc.get('schema')==2:
+            from workshop import preview
+            outline=preview(doc)
+        else:
+            cloth=doc['cloth']
+            columns=cloth['columns']
+            rings=[cloth['vertices'][i:i+columns] for i in range(0,len(cloth['vertices']),columns)]
+            # Front projection in a fixed orthographic view, with the original hem.
+            profile=[min(row) for row in rings]+rings[-1][:columns//2+1]+[max(row) for row in reversed(rings)]
+            outline=[[round(50+100*x),round(110-100*y)] for x,y,z in profile]
         try:
             with self.db:
                 self.db.execute('INSERT INTO posts VALUES(?,?,?,?,?,?,?)',
@@ -84,7 +88,7 @@ class Network:
         p=self._packet(row)
         shape=self.db.execute('SELECT outline FROM silhouettes WHERE post=?',(key,)).fetchone()
         return dict(id=key,outline=json.loads(shape[0]) if shape else [],author=row['author'],title=row['title'],visibility=row['visibility'],
-                    version=p['version'],remix=p['remix'],cm=p['recipe']['cm'],print=p['recipe']['print'],
+                    version=p['version'],remix=p['remix'],cm=p['recipe'].get('cm'),print=p['recipe'].get('print'),format=p['format'],
                     credit=p.get('credit'))
 
     def discover(self,q='',collection=None,following=False):

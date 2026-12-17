@@ -1,5 +1,13 @@
 # Lilipli
 
+## Serbest atölye
+
+Ürün ölçütü, kategori seçmeden boş başlayıp kumaşı masada veya mankende kurmak, değiştirilen sürümü izinli bir kopyada açmak ve **aynı sürümün ölçülü dikiş kalıbını** alabilmek. Sayısal kontrol fiziksel prova yerine geçmez.
+
+İlk doğrulama, iki komşu manken bölgesinin 101,28 mm ortak kenarı ve kesimden sonra alt aralıklara aktarılan dikiş. Sıradaki kontrol atölye, paylaşım ve baskının tek oturumda sınanması.
+
+## Önceki etek örneği
+
 [Atölye](#çalıştırma) · [İki profille Keşfet](#iki-yerel-profil) · [Çizgiden kesim](#yüzeyden-dikişe) · [Bağımsız kumaş](#bağımsız-kumaş-çözücüsü) · [Referans](#boş-sahne-ve-isteğe-bağlı-referans)
 
 A kesim bir eteğin boyunu değiştirince kalıbı ve manken üzerindeki dökümü birlikte görebilirsin. Eteği sürükleyerek döndür. Kumaşa tıkladığında seçtiğin nokta ön veya arka kalıpta işaretlenir.

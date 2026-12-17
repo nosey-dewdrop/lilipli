@@ -61,3 +61,12 @@ dl{padding:9px 0;margin:10px 0;gap:5px}
 #pen.active{background:#145b4e;padding:3px 8px;color:white;border-radius:6px}
 #pattern polyline{fill:none;stroke:#bf4620;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #pattern text,#pattern circle{pointer-events:none}
+[hidden]{display:none!important}
+#social{margin-top:24px;padding:0 16px 16px}
+#posts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;margin-top:12px}
+#posts article{padding:14px;background:#f4f7f5;border-radius:12px;overflow-wrap:anywhere}
+#posts button{margin:4px 5px 0 0;font-size:13px}
+#credit:empty{display:none}
+.files label{display:flex;align-items:center;font-size:14px;gap:6px}
+.files input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
+#posts canvas{position:static;float:left;width:100px;height:90px;cursor:default;margin-right:10px}

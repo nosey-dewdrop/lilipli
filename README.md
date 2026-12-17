@@ -155,3 +155,7 @@ Aynı klonda iki terminalde ayrı ayrı çalıştır.
 [İlk profil](http://127.0.0.1:8765) ve [ikinci profil](http://127.0.0.1:8766) farklı sürüm klasörleri kullanır. Ortak SQLite kataloğunu [network.py](network.py) yönetir. Profil adını süreç belirler. Bu yalnızca yerel sınamadır. İki porta erişebilen biri iki profili de kullanabilir. Gerçek oturum, çevrimiçi yayın ve ödeme yoktur.
 
 `python3 tests/network_flow.py` geçici dizinde iki yerel profil açar. Görünürlük, arama, takip, koleksiyon, yayımlanan sürümden türetme, yeni süreçte devam ve tek sürüme bağlı deneme makbuzunu sınar. Makbuz üretimi HTTP üzerinden kapalıdır.
+
+[Keşfet görünümü](screenshots/discover.png) için Ada profilinde tasarıma ad ver. **Yerel ağ** ve **Kopyaya izin ver** seçip **Sürümü paylaş** düğmesine bas. Deniz profilinde **Ara** ile güncelle. **Gardıroba ekle**, **Takip et**, **Kopyamı aç** seçeneklerini dene. Yeni boyu kaydedince kaynak atfı görünür. **Yalnız ben** seçeneği yerel profilin özel kaydıdır.
+
+`SOCIAL=1 tests/run ../lilipli-sosyal-01` iki profilin tarayıcı kontrollerini sınar. Keşfet çizimi kayıtlı ağın önden dış sınırını küçültür. Görsel bir önizlemedir, ölçü almak için kullanma.

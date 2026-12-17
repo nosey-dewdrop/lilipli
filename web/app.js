@@ -115,7 +115,7 @@ function controls(busy){
   $('solve').disabled=busy||!baseline
   $('save').disabled=busy||!current||(!current.token&&!dirty)||current.cm!==input.valueAsNumber
   for(const k of ['body','fabric','print'])$(k).disabled=busy||!baseline
-  for(const k of ['file','export','scene','star'])$(k).disabled=busy||dirty||!current?.version
+  for(const k of ['file','export','scene','star','publish'])$(k).disabled=busy||dirty||!current?.version
   $('undo').disabled=busy||!history.length
   $('redo').disabled=busy||!future.length
   $('pen').disabled=busy||!current
@@ -129,6 +129,7 @@ function message(text,error=false){
 }
 function clear(){
   current=null
+  $('credit').textContent=''
   view.show(null)
   $('pattern').replaceChildren()
   delete $('pattern').dataset.cm
@@ -149,6 +150,12 @@ async function request(path,body){
     if(ticket!==id)return
     if(!res.ok)throw Error(data.error)
     const d=data.document
+    if(data.actor&&$('social').hidden){
+      $('social').hidden=false
+      $('profile').textContent='@'+data.actor
+      discover()
+    }
+    $('credit').textContent=d.credit?'Kaynak @'+d.credit.author+' · v'+d.credit.version:''
     if((body.cm && d.cm!==body.cm)||(body.version && d.version!==body.version))throw Error('Sürüm uyuşmazlığı.')
     dirty=false
     if(d.version){history=[];future=[]}
@@ -268,3 +275,76 @@ document.addEventListener('click',event=>{
   }
 })
 request('/open',{})
+
+let searchTicket=0
+async function network(path,body){
+  const res=await post('/'+path,body)
+  return (await res.json()).document
+}
+function notice(msg){$('notice').textContent=msg}
+async function discover(){
+  const id=++searchTicket
+  const filter=$('filter').value
+  try{
+    const posts=await network('discover',{q:$('query').value,collection:filter==='wardrobe'?filter:null,following:filter==='follow'})
+    if(id!==searchTicket)return
+    $('posts').replaceChildren(...posts.map(p=>{
+      const card=document.createElement('article')
+      const title=document.createElement('b')
+      title.textContent=p.title
+      const info=document.createElement('p')
+      const source=p.credit?' · Kaynak @'+p.credit.author+' v'+p.credit.version:''
+      info.textContent='@'+p.author+' · v'+p.version+' · '+p.cm+' cm'+source+(p.visibility==='private'?' · Özel':'')
+      if(p.outline.length){
+        const thumb=document.createElement('canvas')
+        thumb.width=100
+        thumb.height=90
+        const ctx=thumb.getContext('2d')
+        ctx.beginPath()
+        p.outline.forEach(([x,y])=>ctx.lineTo(x,y))
+        ctx.closePath()
+        ctx.fillStyle='#2b9284'
+        ctx.fill()
+        ctx.clip()
+        if(p.print!=='plain'){
+          ctx.fillStyle='#f4d792'
+          for(let y=5;y<90;y+=5)ctx.fillRect(0,y,100,1.2)
+        }
+        card.append(thumb)
+      }
+      card.append(title,info)
+      function action(label,cls,fn){
+        const b=document.createElement('button')
+        b.textContent=label
+        b.className=cls
+        b.onclick=async()=>{try{await fn()}catch(e){notice(e.message)}}
+        card.append(b)
+      }
+      action('Gardıroba ekle','collect',async()=>{await network('collect',{id:p.id});notice('Gardıroba eklendi.')})
+      if(p.author!=$('profile').textContent.slice(1)){
+        action('Takip et','follow',async()=>{await network('follow',{author:p.author});notice('Takip edildi.');await discover()})
+      }
+      if(p.remix&&p.visibility==='public'){
+        action('Kopyamı aç','remix',async()=>{
+          if($('solve').disabled)return
+          await request('/remix',{id:p.id})
+          $('state').scrollIntoView({block:'center'})
+        })
+      }
+      return card
+    }))
+    if(!posts.length)notice('Sonuç bulunamadı.')
+  }catch(e){notice(e.message)}
+}
+$('publish').onclick=async()=>{
+  if(!current?.version)return
+  const {version,checksum}=current
+  try{
+    await network('publish',{version,checksum,title:$('title').value,visibility:$('scope').value,remix:$('allow').checked})
+    notice('Sürüm kaydedildi.')
+    $('allow').checked=false
+    $('scope').value='private'
+    await discover()
+  }catch(e){notice(e.message)}
+}
+$('refresh').onclick=$('filter').onchange=()=>{notice('');discover()}

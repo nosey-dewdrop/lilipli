@@ -21,6 +21,7 @@ class Network:
           id TEXT PRIMARY KEY, author TEXT NOT NULL, title TEXT NOT NULL, visibility TEXT NOT NULL,
           snapshot TEXT NOT NULL, revision TEXT NOT NULL, parent TEXT REFERENCES posts(id),
           UNIQUE(author, revision));
+        CREATE TABLE IF NOT EXISTS silhouettes(post TEXT PRIMARY KEY, outline TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS follows(viewer TEXT,author TEXT,PRIMARY KEY(viewer,author));
         CREATE TABLE IF NOT EXISTS saved(viewer TEXT,post TEXT,name TEXT,PRIMARY KEY(viewer,post,name));
         CREATE TABLE IF NOT EXISTS receipts(viewer TEXT,post TEXT,revision TEXT,PRIMARY KEY(viewer,post));
@@ -44,10 +45,17 @@ class Network:
         packet=pack(doc,remix)
         unpack(packet)
         key=digest([self.actor,packet['digest']])
+        cloth=doc['cloth']
+        columns=cloth['columns']
+        rings=[cloth['vertices'][i:i+columns] for i in range(0,len(cloth['vertices']),columns)]
+        # Front projection in a fixed orthographic view, with the original hem.
+        profile=[min(row) for row in rings]+rings[-1][:columns//2+1]+[max(row) for row in reversed(rings)]
+        outline=[[round(50+100*x),round(110-100*y)] for x,y,z in profile]
         try:
             with self.db:
                 self.db.execute('INSERT INTO posts VALUES(?,?,?,?,?,?,?)',
                     (key,self.actor,title.strip(),visibility,json.dumps(packet),doc['checksum'],parent))
+                self.db.execute('INSERT INTO silhouettes VALUES(?,?)',(key,json.dumps(outline)))
         except sqlite3.IntegrityError as e:
             raise ValueError('Bu sürüm zaten kayıtlı. Yeni sürüm oluşturun.') from e
         return self.preview(key)
@@ -74,7 +82,8 @@ class Network:
     def preview(self,key):
         row=self._visible(key)
         p=self._packet(row)
-        return dict(id=key,author=row['author'],title=row['title'],visibility=row['visibility'],
+        shape=self.db.execute('SELECT outline FROM silhouettes WHERE post=?',(key,)).fetchone()
+        return dict(id=key,outline=json.loads(shape[0]) if shape else [],author=row['author'],title=row['title'],visibility=row['visibility'],
                     version=p['version'],remix=p['remix'],cm=p['recipe']['cm'],print=p['recipe']['print'],
                     credit=p.get('credit'))
 

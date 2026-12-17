@@ -37,8 +37,8 @@ async function until(s){
   }
   throw Error(s+' '+await evaluate('document.body.innerText'))
 }
-async function start(){
-  server=spawn(join(root,'launch'),process.env.DEFAULT_PORT?[]:['--port','0'],{cwd:out,env:{...process.env,LILIPLI_HOME:data},stdio:['ignore','pipe',log]})
+async function start(actor){
+  server=spawn(join(root,'launch'),actor?['--actor',actor,'--port','0']:process.env.DEFAULT_PORT?[]:['--port','0'],{cwd:out,env:{...process.env,LILIPLI_HOME:data},stdio:['ignore','pipe',log]})
   const [buf]=await once(server.stdout,'data')
   base=buf.toString().match(/http:\/\/127.0.0.1:\d+/)[0]
   server.stdout.on('data',s=>fs.writeSync(log,s))
@@ -266,6 +266,42 @@ try{
   }
   assert.deepEqual(errors,[])
   await stop()
+  if(process.env.SOCIAL==='1'){
+    const go=async selector=>{
+      await evaluate('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center"})')
+      await wait(50)
+      await click(selector)
+    }
+    await start('ada')
+    await visible(65,1)
+    await edit(53);await visible(53,null);await click('#save');await visible(53,2)
+    await go('#title')
+    await cdp('Input.insertText',{text:'Yaz koleksiyonu'})
+    await evaluate('document.querySelector("#scope").value="public"')
+    await go('#allow');await go('#publish')
+    await until('document.querySelector(".remix")')
+    await stop()
+    await start('deniz')
+    await visible(65,1)
+    await until('document.querySelector(".remix")')
+    await go('.collect')
+    await until('document.querySelector("#notice").innerText.includes("eklendi")')
+    await go('.follow')
+    await until('document.querySelector("#notice").innerText.includes("Takip")')
+    await shot('discover')
+    await go('.remix')
+    await visible(53,2)
+    await until('document.querySelector("#credit").innerText.includes("@ada")')
+    await evaluate('window.scrollTo(0,0)')
+    await edit(62);await visible(62,null);await click('#save');await visible(62,3)
+    await shot('derived')
+    await stop()
+    const user=(who,n)=>JSON.parse(fs.readFileSync(join(data,'profiles',who,'v'+n+'.json')))
+    assert.equal(user('ada',2).cm,53)
+    assert.equal(user('deniz',3).credit.source,user('ada',2).checksum)
+    assert.deepEqual(errors,[])
+    record('PASS local discovery, save, follow, remix and attribution')
+  }
   record('PASS')
 } catch(err){
   record(String(err))

@@ -7,7 +7,7 @@
 <header><strong>Lilipli</strong><span>Atölye</span><div class="history">
 <button id="open" aria-expanded="false" disabled>Sürümler ▾</button><div id="versions" hidden></div></div></header>
 <main>
-<div class="intro"><h1>A kesim etek</h1><span id="state">Açılıyor…</span></div>
+<div class="intro"><h1>A kesim etek</h1><span id="credit"></span><span id="state">Açılıyor…</span></div>
 <div class="workspace">
 <section><h2>3D görünüm <span><button id="pen">Çiz</button> · <button id="reset">Öne dön</button></span></h2>
 <div id="stage"><canvas aria-label="Manken üzerinde döndürülebilir etek"></canvas></div>
@@ -39,6 +39,18 @@
 <button id="load">Tasarım aç</button><input id="upload" type="file" accept=".json" hidden>
 <button id="star">Favorilere ekle</button><input id="search" placeholder="Favorilerde ara" aria-label="Favorilerde ara"><span id="matches"></span>
 </div>
+<section id="social" hidden>
+<h2>Keşfet · Yerel deneme <span id="profile"></span></h2>
+<div class="files">
+<input id="title" placeholder="Tasarım adı" aria-label="Tasarım adı" maxlength="80">
+<select id="scope" aria-label="Görünürlük"><option value="private">Yalnız ben</option><option value="public">Yerel ağ</option></select>
+<label><input id="allow" type="checkbox"> Kopyaya izin ver</label>
+<button id="publish">Sürümü paylaş</button></div>
+<div class="files"><input id="query" placeholder="İsim veya tasarımcı" aria-label="Keşfet içinde ara">
+<select id="filter" aria-label="Liste"><option value="">Keşfet</option><option value="wardrobe">Gardırop</option><option value="follow">Takip ettiklerim</option></select>
+<button id="refresh">Ara</button><span id="notice" role="status"></span></div>
+<div id="posts"></div>
+</section>
 </main>
 <script type="module" src="/app.js"></script>
 </html>

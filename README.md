@@ -191,3 +191,13 @@ Düz serili etekte kemer altı ile etek ucunu çevreleyen dikdörtgeni iki tıkl
 uv pip install --python .venv/bin/python --require-hashes -r requirements-vision.txt
 LILIPLI_U2NETP="$PWD/u2netp.onnx" .venv/bin/python tests/reference_flow.py
 ```
+
+## Bağımsız kumaş çözücüsü
+
+[cloth::drape](src/cloth.rs) konumları, metre cinsinden kısıtları, sabitleme maskesini, adım ve çözüm geçişi sayılarını, sönüm katsayısını ve temas işlevini çağırandan alır. Kalıp, etek, tarayıcı veya Python gerektirmez. [Açık kenarlı önlük göğüslüğü](examples/apron.rs) üst iki köşeden sabitlenir ve bir düzlemle temas eder.
+
+```sh
+cargo run --release --offline --locked --example apron > apron.obj
+```
+
+425 köşe, 384 dörtgen. Aynı 180 adımda 16 geçişle en büyük mutlak boy değişimi %12,37, 96 geçişle %2,44 ölçüldü. Bu değerler yalnızca sert bağlar için sayısal kısıt hatasıdır. Malzeme kalibrasyonu yapılmadı.

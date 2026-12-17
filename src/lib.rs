@@ -1,6 +1,7 @@
 // Lilipli: two annular sectors joined at the sides and a fixed two-piece belt.
 // Units are metres. Positive Y is up, the front of the form faces positive Z.
 pub mod matching;
+pub mod cloth;
 mod sewing;
 mod pattern;
 mod form;
@@ -33,7 +34,7 @@ pub fn garment(cm:u32, body:u32, fabric:&str)->Result<String, &'static str> {
     let piece=outline(h,w);
     let belt=[[0.,0.],[w,0.],[w,BAND],[0.,BAND]];
     let seams=sewing::audit(&piece,&belt)?;
-    let (verts,rows,strain)=solve(h,w,&profile,fabric=="firm");
+    let (verts,rows,strain)=solve(h,w,&profile,fabric=="firm")?;
     let points:Vec<_>=verts.iter().map(|v|v.array()).collect();
     let tris=faces(rows);
     let half=N/2;

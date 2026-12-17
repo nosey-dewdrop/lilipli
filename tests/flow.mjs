@@ -59,7 +59,7 @@ async function start(actor){
   session=(await cdp('Target.attachToTarget',{targetId,flatten:true})).sessionId
   await cdp('Runtime.enable')
   await cdp('Emulation.setDeviceMetricsOverride',{width:1360,height:840,deviceScaleFactor:1,mobile:false})
-  await cdp('Page.navigate',{url:base})
+  await cdp('Page.navigate',{url:base+'/skirt'})
   await until('document.querySelector("#length")?.disabled===false')
 }
 async function stop(){

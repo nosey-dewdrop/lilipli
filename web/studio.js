@@ -1,0 +1,543 @@
+import {Space} from './space.js'
+const $=id=>document.getElementById(id),num=id=>Number($(id).value),copy=structuredClone
+const uid=()=>'p'+crypto.randomUUID().replaceAll('-','').slice(0,12)
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(a,b,t=.5)=>a.map((x,i)=>x+t*(b[i]-x))
+const len=ls=>ls.slice(1).reduce((s,x,i)=>s+dist(ls[i],x),0)
+const space=new Space($('scene')), svg=$('map')
+let D,M,doc={},actor,versions=[],pid,eid,dirty=false,busy=false,running=false,epoch=0
+let mode='poly',tool='orbit',active=new Set(),A,B,mergeId,undo=[],redo=[],view=[0,0,800],grab
+const panel=(d=D)=>d.panels.find(p=>p.id===pid)
+const edge=p=>p.edges.find(e=>e.id===eid)
+const next=(p,e)=>p.edges[(p.edges.indexOf(e)+1)%p.edges.length]
+const mesh=id=>M.parts.find(p=>p.id===id)
+const line=(id,key)=>{const p=mesh(id);return p?.edges[key]?.map(i=>p.xy[i])}
+const current=()=>({version:doc.version,checksum:doc.checksum})
+function say(text,error=false){
+ const el=$($('gallery').open?'feedback':'status')
+ el.textContent=text;el.classList.toggle('error',error)
+}
+async function api(path,data={},binary=false){
+ const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:typeof data==='string'?data:JSON.stringify(data)})
+ if(!r.ok)throw Error((await r.json()).error)
+ if(binary)return r.blob()
+ const result=await r.json()
+ if(['studio','commit','remix','convert'].includes(path)){versions=result.versions;actor=result.actor}
+ return result.document
+}
+function stop(){running=false;epoch++;$('run').textContent='▷ Başlat'}
+async function locked(fn){
+ if(busy)return
+ busy=true;document.body.dataset.busy='yes'
+ try{await fn()}catch(err){say(err.message,true);if(D)draw()}
+ finally{busy=false;document.body.dataset.busy='no'}
+}
+function click(id,fn){$(id).onclick=()=>locked(fn)}
+async function rebuild(d,op=null,history=true){
+ stop()
+ const result=await api('build',{design:d,op})
+ if(history){
+  undo.push([D,pid,eid]);if(undo.length>80)undo.shift()
+  redo=[];dirty=true
+ }
+ D=result.design;M=result.mesh
+ if(!panel()){pid=D.panels.at(-1)?.id;eid=null}
+ if(panel()&&!edge(panel()))eid=panel().edges[0].id
+ if(!D.panels.length)pid=eid=null
+ for(const x of active)if(!D.regions.some(r=>r.id===x))active.delete(x)
+ if(op?.kind==='split')D.regions.slice(-2).forEach(r=>active.add(r.id))
+ if(op?.kind==='cut'||op?.kind==='join'||op?.kind==='flatten'){
+  pid=D.panels.at(-1).id;eid=panel().edges[0].id;mode='edit';tool='pick'
+ }
+ if(A&&!line(A[0],A[1]))A=null
+ if(B&&!line(B[0],B[1]))B=null
+ say(M.issues[0]||D.migrationWarning||'Ölçüler ve ağ güncel',M.issues.some(t=>t.startsWith('Dikiş')))
+ draw()
+}
+async function edit(fn,op=null){
+ const d=copy(D);fn(d,panel(d),panel(d)&&edge(panel(d)))
+ await rebuild(d,op)
+}
+async function load(data){
+ if(!data.design)data=await api('studio',{version:data.version})
+ doc=data;dirty=!data.version;undo=[];redo=[];pid=eid=A=B=mergeId=null;active=new Set(data.design.regions.map(r=>r.id))
+ mode=data.design.panels.length?'edit':'poly';tool='orbit';view=[0,0,800]
+ space.angle=0;space.zoom=1;space.target=400
+ await rebuild(data.design,null,false)
+ if(D.panels.length)fit()
+ say(D.migrationWarning||(doc.legacy?'Eski v'+doc.legacy+' • yeni kayıt olarak kaydedin':doc.version?'v'+doc.version+' açıldı':D.panels.length?'Eski kalıp açıldı · ayrı sürüm olarak kaydedin':'Boş çalışma · masada çiz veya manken ekle'))
+}
+const allowLoad=()=>!dirty||(!D.panels.length&&!D.draft.length&&!D.avatar)||confirm('Kaydedilmemiş değişiklikler bırakılsın mı?')
+click('new',()=>allowLoad()&&load({design:{unit:'mm',avatar:null,panels:[],seams:[],regions:[],draft:[]}}))
+$('versions').onchange=()=>locked(async()=>{if(allowLoad())await load(await api('studio',{version:num('versions')}));else draw()})
+click('save',async()=>{
+ doc=await api('commit',{design:D,parent:doc.version||doc.legacy||null,checksum:doc.checksum})
+ dirty=false;draw();say('v'+doc.version+' kaydedildi · '+doc.checksum.slice(0,10))
+})
+click('open',()=>$('upload').click())
+$('upload').onchange=()=>locked(async()=>{
+ const f=$('upload').files[0];$('upload').value=''
+ if(f&&allowLoad())await load(await api('convert','{"packet":'+await f.text()+'}'))
+})
+for(const [id,ext] of [['file','lilipli.json'],['export','zip']])click(id,async()=>{
+ const blob=await api(id,current(),true),a=document.createElement('a')
+ a.href=URL.createObjectURL(blob);a.download='lilipli-v'+doc.version+'.'+ext;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000);say('v'+doc.version+' · '+a.download)
+})
+for(const id of ['undo','redo'])click(id,async()=>{
+ const [src,dest]=id==='undo'?[undo,redo]:[redo,undo], [d,p,e]=src.at(-1)
+ dest.push([D,pid,eid]);src.pop();pid=p;eid=e;dirty=true;A=B=null
+ active=new Set(d.regions.map(r=>r.id));await rebuild(d,null,false)
+})
+function options(id,rows,selected){
+ $(id).replaceChildren(...rows.map(([key,title])=>new Option(title,key,false,key===selected)))
+}
+function select(id,key){
+ pid=id;eid=key||panel()?.edges[0].id;draw()
+}
+const tips={
+ poly:'Köşelere dokun. İlk noktaya dön veya Kapat · Kumaş seç.',
+ curve:'Köşeleri işaretle ve kapat. Turuncu eğri tutamacını sürükle.',
+ edit:'Kenar seç, köşeyi veya eğri tutamacını sürükle. Parçayı içinden taşı.',
+ free:'Kalemi sürükle, ardından sınırı kapat.',rect:'Çapraz iki köşeye dokun.',oval:'Ovalin sınır kutusunu iki dokunuşla belirle.',
+ pen:'Mankene dokun, açı düğmeleriyle dön ve alanı kapat. Yakın köşeler birleşir.',
+ style:'Kumaşta iki veya daha fazla noktaya dokun. Kesim sınıra uzatılır.',
+ slash:'Kalıp üzerinde kesim hattını işaretle.',pin:'Kumaşa dokunarak iğne tak veya çıkar.',
+ pull:'Kumaşı sürükle ve bırak. Kalıp değişmez.',move:'Kumaşı sürükleyerek başlangıç yerini değiştir.',
+ pan:'Masayı sürükle.'}
+function draw(){
+ if(!D)return
+ const p=panel(),e=p&&edge(p)
+ $('who').textContent='Atölye'+(actor?' / '+actor:'')
+ $('meta').textContent=(doc.credit?'↳ '+doc.credit.author+' v'+doc.credit.version+' · ':'')+
+ (dirty?'Taslak':'v'+doc.version)+' · '+D.panels.length+' parça · '+D.seams.length+' dikiş'
+ options('versions',[['','Sürümler'],...versions.toReversed().map(n=>[n,'v'+n])],doc.version||doc.legacy||'')
+ for(const id of ['file','export','publish'])$(id).disabled=dirty||!doc.version
+ $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
+ $('avatar').value=D.avatar===.88?'.88':String(D.avatar||0)
+ $('start2').hidden=!!D.panels.length||!!D.draft.length
+ $('start3').hidden=!!D.avatar||!!D.panels.length
+ $('props').hidden=!p
+ $('pieceTitle').textContent=p?p.name:'Çalışma'
+ $('regionBox').hidden=!D.avatar||!(tool==='pen'||D.regions.length||D.pen?.length)
+ $('styleBox').hidden=tool!=='style'&&mode!=='slash'&&!D.trace
+ $('regions').replaceChildren(...D.regions.map((r,i)=>{
+  const label=document.createElement('label'),b=document.createElement('input')
+  b.type='checkbox';b.checked=active.has(r.id)
+  b.onchange=()=>{if(b.checked)active.add(r.id);else active.delete(r.id);draw()}
+  label.append('Alan '+(i+1),b);return label
+ }))
+ $('help').textContent=tips[tool]||tips[mode]||''
+ $('stats').textContent='100 mm · '+D.draft.length+' taslak noktası'
+ $('live').textContent=M.nodes.length+' düğüm · '+M.joins.length+' bağ'
+ for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('on',[tool,mode].includes(b.dataset.mode))
+ $('pan').classList.toggle('on',mode==='pan')
+ if(p){
+  options('panel',D.panels.map(q=>[q.id,q.name]),pid)
+  options('edge',p.edges.map((q,i)=>[q.id,'K'+(i+1)+(q.id===p.fold?' Kat':'')+(q.marks?.length?' ˅':'')]),eid)
+  const mm=len(line(pid,eid));$('mm').value=mm.toFixed(2);$('stats').textContent='K'+(p.edges.indexOf(e)+1)+' · '+mm.toFixed(2)+' mm'
+  for(const key of props)$(key).value=p[key]
+  $('print').checked=p.print
+  for(const [i,key] of ['depth','yaw','roll'].entries())$(key).value=(p.pose[i+2]*(i?180/Math.PI:1)).toFixed(1)
+  const r=p.report
+  $('metrics').textContent=r?'Açınım % · çözgü '+r.warp+' · atkı '+r.weft.toFixed(2)+' · alan '+r.area.toFixed(2)+' · çevre '+r.length.toFixed(2):''
+ }
+ pairs();table();space.build(D,M,pid,eid,active)
+}
+function pairs(){
+ const partLength=r=>len(line(r[0],r[1]))*Math.abs(r[2]-r[3])
+ $('pairInfo').textContent=A&&B?'Δ '+Math.abs(partLength(A)-partLength(B)).toFixed(2)+' mm':A?'B kenarını seç':B?'A kenarını seç':''
+ $('sew').disabled=!A||!B
+ $('pairs').replaceChildren(...D.seams.map((s,i)=>{
+  const row=document.createElement('div'),b=document.createElement('button'),show=document.createElement('button')
+  row.className='row'
+  show.textContent='D'+(i+1)+' · '+M.lengths[i].map(x=>x.toFixed(2)).join(' / ')+' mm'+(s.ease?' ~':'')
+  show.onclick=()=>{A=s.a;B=s.b;$('reverse').checked=false;select(...A)}
+  b.textContent='Sök';b.onclick=()=>locked(async()=>{A=B=null;await edit(d=>d.seams.splice(i,1))})
+  row.append(show,b)
+  if(!s.ease&&Math.abs(M.lengths[i][0]-M.lengths[i][1])>1){
+   const accept=document.createElement('button');accept.textContent='Yedir';accept.onclick=()=>locked(()=>edit(d=>d.seams[i].ease=true));row.append(accept)
+  }
+  return row
+ }))
+}
+const props=['name','allowance','count','grain','color','mass','stretch','bend']
+for(const key of [...props,'print'])$(key).onchange=()=>locked(()=>edit((d,p)=>p[key]=key==='print'?$(key).checked:['color','name'].includes(key)?$(key).value:num(key)))
+for(const [i,key] of ['depth','yaw','roll'].entries())$(key).onchange=()=>locked(()=>edit((d,p)=>p.pose[i+2]=num(key)*(i?Math.PI/180:1)))
+$('panel').onchange=()=>select($('panel').value)
+$('edge').onchange=()=>select(pid,$('edge').value)
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
+ if(b.closest('#twoTools')){mode=b.dataset.mode;if(tool!=='orbit')tool='pick'}
+ else{tool=b.dataset.mode;if(tool==='style')mode='slash';else if(mode==='slash')mode='edit'}
+ draw()
+}
+function checkFree(d,p,e){
+ if(d.seams.some(s=>[s.a,s.b].some(r=>r[0]===p.id&&r[1]===e.id)))throw Error('Önce bu kenardaki dikişi sökün.')
+}
+click('delete',()=>edit(d=>{
+ d.panels=d.panels.filter(q=>q.id!==pid);d.seams=d.seams.filter(s=>s.a[0]!==pid&&s.b[0]!==pid)
+ if(d.trace?.id===pid)delete d.trace
+}))
+click('bendEdge',()=>edit((d,p,e)=>{
+ const a=e.a,b=next(p,e).a
+ e.c=mid(a,b);e.c[0]+=(b[1]-a[1])*.24;e.c[1]-=(b[0]-a[0])*.24
+}))
+click('straight',()=>edit((d,p,e)=>delete e.c))
+click('notch',()=>edit((d,p,e)=>e.marks=e.marks?.length?[]:[.5]))
+click('onFold',()=>edit((d,p,e)=>p.fold=p.fold===eid?null:eid))
+click('resize',()=>edit((d,p,e)=>{
+ const k=num('mm')/len(line(pid,eid))
+ if(k<=0)throw Error('Uzunluk pozitif olmalı.')
+ const b=next(p,e);b.a=mid(e.a,b.a,k);if(e.c)e.c=mid(e.a,e.c,k)
+}))
+click('add',()=>edit((d,p,e)=>{
+ checkFree(d,p,e)
+ const b=next(p,e).a,t={id:uid(),a:mid(e.a,b)}
+ if(e.c){t.c=mid(e.c,b);e.c=mid(e.a,e.c);t.a=mid(e.c,t.c)}
+ if(e.marks?.length)throw Error('Önce çentiği kaldırın.')
+ p.edges.splice(p.edges.indexOf(e)+1,0,t)
+}))
+click('drop',()=>edit((d,p,e)=>{
+ const i=p.edges.indexOf(e);checkFree(d,p,e);checkFree(d,p,p.edges.at(i-1))
+ p.edges.splice(i,1)
+}))
+function transform(p,fn){
+ for(const e of p.edges){e.a=fn(e.a);if(e.c)e.c=fn(e.c);delete e.surface}
+ p.guides=p.guides.map(l=>l.map(fn));p.pins=p.pins.map(fn)
+}
+click('copy',async()=>{
+ await edit((d,p)=>{
+  const q=copy(p);q.id=uid();q.name=q.name.slice(0,34)+' kopya'
+  transform(q,([x,y])=>[x+45,y+45])
+  q.edges.forEach(e=>{const key=uid();if(e.id===q.fold)q.fold=key;e.id=key})
+  if(q.chart){q.chart.dx+=45;q.chart.dy+=45}
+  q.pose[0]+=45;d.panels.push(q)
+ })
+ select(D.panels.at(-1).id)
+})
+click('mirror',()=>edit((d,p)=>{
+ const x=p.edges.reduce((a,e)=>a+e.a[0],0)/p.edges.length
+ transform(p,([u,v])=>[2*x-u,v]);p.grain=-p.grain
+}))
+click('union',async()=>{
+ if(!mergeId){mergeId=pid;say('İkinci parçayı seç ve tekrar Birleştir.');return}
+ const ids=[pid,mergeId];mergeId=null;await rebuild(copy(D),{kind:'join',ids})
+})
+for(const id of ['first','second'])click(id,()=>{
+ const side=[pid,eid,num('from')/100,num('to')/100]
+ if(Math.min(...side.slice(2))<0||Math.max(...side.slice(2))>1||side[2]===side[3])throw Error('Farklı iki yüzde girin.')
+ if(id==='first')A=side;else B=side
+ draw()
+})
+const reverse=([p,e,a,b])=>[p,e,b,a]
+$('reverse').onchange=()=>table()
+click('sew',async()=>{
+ await edit(d=>d.seams.push({id:uid(),a:A,b:$('reverse').checked?reverse(B):B,ease:$('gather').checked}))
+ A=B=null;draw()
+})
+
+// Table coordinates and seam intervals stay in the material frame.
+function along(pts,t){
+ let remain=t*len(pts)
+ for(let i=1;i<pts.length;i++){
+  const n=dist(pts[i-1],pts[i])
+  if(n&&remain<=n)return mid(pts[i-1],pts[i],remain/n)
+  remain-=n
+ }
+ return pts.at(-1)
+}
+function nearest(q,p){
+ let min=Infinity,id
+ for(const [key,ix] of Object.entries(p.edges))for(let j=1;j<ix.length;j++){
+  const a=p.xy[ix[j-1]],b=p.xy[ix[j]],v=b.map((x,i)=>x-a[i])
+  const t=v.reduce((s,x,i)=>s+x*(q[i]-a[i]),0)/(dist(a,b)**2||1)
+  const n=dist(q,mid(a,b,Math.max(0,Math.min(1,t))))
+  if(n<min){min=n;id=key}
+ }
+ return id
+}
+function table(preview=D){
+ const [x,y,w]=view,u=w/800
+ svg.setAttribute('viewBox',[x,y,w,w].join(' '))
+ let out='<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#dce5df" stroke-width="'+u+'"/></pattern><marker id="arrow" markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto"><path fill="#ac4a1f" d="M0 0L4 2L0 4Z"/></marker></defs><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#grid)"/>'
+ const dot=(a,color,r=6,attr='')=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+r*u+'" stroke="'+color+'" stroke-width="'+3*u+'" fill="white" '+attr+'/>'
+ const path=(p,c,size,attr='')=>'<polyline points="'+p.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="'+size*u+'" '+attr+'/>'
+ const label=(q,t,c='#194940')=>'<text x="'+q[0]+'" y="'+q[1]+'" fill="'+c+'" font-size="'+20*u+'" pointer-events="none">'+t+'</text>'
+ let handles=''
+ for(const p of preview.panels){
+  const seg=e=>(e.c?'Q'+e.c:'L')+' '+next(p,e).a+' '
+  out+='<g data-id="'+p.id+'"><path data-area="1" d="M'+p.edges[0].a+' '+p.edges.map(seg).join('')+'Z" fill="'+p.color+'" fill-opacity="'+(p.id===pid?.27:.12)+'"/>'
+  for(const e of p.edges){
+   const selected=p.id===pid&&e.id===eid
+   const sewn=D.seams.some(s=>[s.a,s.b].some(r=>r[0]===p.id&&r[1]===e.id))
+   const stroke='<path data-key="'+e.id+'" d="M'+e.a+' '+seg(e)+'" fill="none" stroke="'
+   out+=stroke+(selected?'#de652b':sewn?'#2660ad':'#286657')+'" stroke-width="'+(selected?5:3)*u+'"/>'+stroke+'transparent" stroke-width="'+18*u+'"/>'
+   for(const t of e.marks||[])out+=dot(along(line(p.id,e.id),t),'#aa4211',4)
+   if(p.id===pid){
+    handles+=dot(e.a,'#156452',7,'data-node="'+e.id+'"')
+    if(e.c)handles+=path([e.a,e.c,next(p,e).a],'#cf8153',1.8,'stroke-dasharray="5 4" pointer-events="none"')+dot(e.c,'#e76a32',9,'data-control="'+e.id+'"')
+   }
+  }
+  for(const g of p.guides)out+=path(g,'#ae6321',3,'pointer-events="none"')
+  out+='</g>'
+ }
+ if(mode==='edit')out+=handles
+ if(D.trace)out+=path(D.trace.points,'#d05a20',4)+D.trace.points.map(a=>dot(a,'#d05a20')).join('')
+ if(preview.draft.length)out+=path(preview.draft,'#246958',3)+preview.draft.map(a=>dot(a,'#145b4e')).join('')
+ for(const [r,txt] of [[A,'A'],[B&&$('reverse').checked?reverse(B):B,'B']]){
+  if(!r)continue
+  const pts=line(r[0],r[1])
+  if(!pts)continue
+  const arr=Array.from({length:31},(_,i)=>along(pts,r[2]+(r[3]-r[2])*i/30))
+  out+=path(arr,'#ac4a1f',5,'marker-end="url(#arrow)" pointer-events="none"')+label(arr[0],txt)
+ }
+ out+=path([[x+25*u,y+35*u],[x+25*u,y+45*u],[x+25*u+100,y+45*u],[x+25*u+100,y+35*u]],'#53665e',2)+label([x+25*u,y+29*u],'100 mm')
+ svg.innerHTML=out
+}
+function fit(){
+ const pts=M.parts.flatMap(p=>p.xy),xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1])
+ if(pts.length){
+  const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y,n=Math.max(200,w*1.22,h*1.4)
+  view=[x+(w-n)/2,y+(h-n)/2,n]
+ }else view=[0,0,800]
+ table()
+}
+function zoom(k){
+ const [x,y,w]=view,n=Math.max(100,Math.min(6000,w*k))
+ view=[x+(w-n)/2,y+(w-n)/2,n];table()
+}
+click('fit',fit);click('plus',()=>zoom(.75));click('minus',()=>zoom(4/3))
+click('pan',()=>{mode=mode==='pan'?'edit':'pan';draw()})
+svg.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.1:1/1.1)}
+function xy(e){
+ const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+ return [q.x,q.y].map(n=>Math.round(n*10)/10)
+}
+async function close(points=D.draft,shape=mode){
+ const pts=points.slice()
+ if(pts.length>2&&dist(pts[0],pts.at(-1))<.5)pts.pop()
+ const edges=pts.map(a=>({a,id:uid()}))
+ if(shape==='curve'||shape==='oval')for(let i=0;i<edges.length;i++){
+  const e=edges[i],b=edges[(i+1)%edges.length].a
+  if(shape==='oval')e.c=i%2?[e.a[0],b[1]]:[b[0],e.a[1]]
+  else{e.c=mid(e.a,b);e.c[0]+=(b[1]-e.a[1])*.16;e.c[1]-=(b[0]-e.a[0])*.16}
+ }
+ const p={id:uid(),name:'Parça '+(D.panels.length+1),edges,pose:[0,0,0,0,0],pins:[],guides:[],color:'#278879',print:false,mass:170,stretch:85,bend:22,allowance:10,count:1,grain:0,fold:null}
+ await edit(d=>{d.panels.push(p);d.draft=[]})
+ mode='edit';select(p.id)
+}
+click('finish',()=>close())
+click('cancel',()=>edit(d=>{d.draft=[];delete d.trace;delete d.pen}))
+function trace(id,q){
+ return edit(d=>{
+  if(d.trace&&d.trace.id!==id)throw Error('Aynı kumaş üzerinde devam edin.')
+  d.trace??={id,points:[]};d.trace.points.push(q)
+ })
+}
+let drag
+svg.onpointerdown=e=>{
+ if(busy||drag)return
+ const q=xy(e),el=e.target,attr=el.dataset,id=el.closest('[data-id]')?.dataset.id
+ svg.setPointerCapture(e.pointerId)
+ if(mode==='pan'){drag={q,view};return}
+ if(mode==='free'){drag={q,pts:[q]};return}
+ if(mode==='slash'){if(id){select(id);locked(()=>trace(id,q))}else if(pid)locked(()=>trace(pid,q));return}
+ if(mode!=='edit'){
+  locked(()=>{
+   if(['rect','oval'].includes(mode)&&D.draft.length){
+    const [x,y]=D.draft[0],[a,b]=q
+    return close(mode==='rect'?[[x,y],[a,y],[a,b],[x,b]]:[[(x+a)/2,y],[a,(y+b)/2],[(x+a)/2,b],[x,(y+b)/2]])
+   }
+   if(D.draft.length>=3&&dist(q,D.draft[0])<view[2]*.025)return close()
+   return edit(d=>d.draft.push(q))
+  });return
+ }
+ if(attr.node||attr.control){select(pid,attr.node||attr.control);drag={q,type:attr.node?'a':'c'}}
+ else if(id){select(id,attr.key||nearest(q,mesh(id)));if(attr.area)drag={q,type:'move'}}
+}
+svg.onpointermove=e=>{
+ if(!drag)return
+ const q=xy(e),{type,pts}=drag,delta=q.map((x,i)=>x-drag.q[i])
+ if(drag.view){view=drag.view.map((x,i)=>x-(delta[i]||0));table();return}
+ if(pts){if(dist(q,pts.at(-1))>view[2]*.017)pts.push(q);table({...D,draft:pts});return}
+ if(dist(q,drag.q)<1)return
+ const d=copy(D),p=panel(d)
+ if(type==='move'){
+  transform(p,a=>a.map((x,i)=>x+delta[i]))
+  if(p.chart){p.chart.dx+=delta[0];p.chart.dy+=delta[1]}
+  if(d.trace?.id===pid)d.trace.points=d.trace.points.map(a=>a.map((x,i)=>x+delta[i]))
+ }else{edge(p)[type]=q;delete edge(p).surface;delete p.edges.at(p.edges.indexOf(edge(p))-1).surface}
+ drag.d=d;table(d)
+}
+svg.onpointerup=()=>{
+ const g=drag;drag=null
+ if(g?.d)locked(()=>rebuild(g.d))
+ if(g?.pts)locked(()=>edit(d=>d.draft.push(...g.pts)))
+}
+svg.onpointercancel=()=>{drag=null;table()}
+$('avatar').onchange=()=>locked(async()=>{
+ await edit(d=>{d.avatar=num('avatar')||null;if(!d.avatar){d.regions=[];delete d.pen}})
+ tool=D.avatar?'pen':'orbit';draw()
+})
+function pen(q){
+ if(!q)throw Error('Manken yüzeyine dokunun.')
+ return edit(d=>{
+  d.pen??=[]
+  const ref=d.pen.at(-1)
+  const unwrap=t=>ref?t+Math.round((ref[0]-t)/(2*Math.PI))*Math.PI*2:t
+  q=[unwrap(q[0]),q[1]]
+  for(const r of d.regions)for(const a of r.points){
+   const b=[unwrap(a[0]),a[1]]
+   if(Math.hypot((q[0]-b[0])*165,q[1]-b[1])<20)q=b
+  }
+  d.pen.push(q)
+ })
+}
+click('arc3',()=>edit(d=>{
+ const pts=d.pen||[]
+ if(pts.length<2)throw Error('Önce iki nokta koyun.')
+ const a=pts.at(-2),b=pts.at(-1),v=mid(a,b)
+ v[0]+=(b[1]-a[1])*.002;v[1]-=(b[0]-a[0])*55
+ pts.splice(pts.length-1,0,...[.25,.5,.75].map(t=>mid(mid(a,v,t),mid(v,b,t),t)))
+}))
+click('close3',async()=>{
+ const id=uid()
+ await edit(d=>{
+  if(!d.pen||d.pen.length<3)throw Error('En az üç nokta çizin.')
+  if(dist(d.pen.at(-1),d.pen[0])<.001)d.pen.pop()
+  d.regions.push({id,points:d.pen});d.pen=[]
+ })
+ active.add(id);draw()
+})
+click('flatten',async()=>{
+ await rebuild(copy(D),{kind:'flatten',ids:[...active],auto:$('auto').checked,offset:num('offset'),ease:num('ease')});fit()
+})
+click('split',()=>rebuild(copy(D),{kind:'split',id:[...active][0]}))
+click('removeRegion',()=>edit(d=>d.regions=d.regions.filter(r=>!active.has(r.id))))
+click('guide',()=>edit(d=>{
+ if(!d.trace?.points.length)throw Error('Önce çizgi çizin.')
+ d.panels.find(p=>p.id===d.trace.id).guides.push(d.trace.points);delete d.trace
+}))
+click('useGuide',()=>edit((d,p)=>{
+ if(!p?.guides.length)throw Error('Yardımcı çizgi yok.')
+ d.trace={id:pid,points:p.guides.pop()}
+}))
+for(const id of ['cut','cutsew'])click(id,async()=>{
+ if(!D.trace)throw Error('Kesim hattını çizin.')
+ const d=copy(D);delete d.trace
+ await rebuild(d,{kind:'cut',panel:D.trace.id,points:D.trace.points,sew:id==='cutsew'})
+})
+
+async function simulate(){
+ if(!M.nodes.length||running)return
+ const token=++epoch
+ running=true;$('run').textContent='Ⅱ Duraklat'
+ let steps=0
+ try{
+  while(token===epoch){
+   const data=new Float64Array([M.nodes.length,M.links.length,M.profile.length,8,...M.nodes.flat(),...M.links.flat(),...M.profile.flat()])
+   const r=await fetch('/step',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:data})
+   if(!r.ok)throw Error('Fizik adımı başarısız.')
+   const arr=new Float64Array(await r.arrayBuffer())
+   if(token!==epoch)return
+   if(arr.length!==M.nodes.length*8)throw Error('Fizik çıktısı eksik.')
+   M.nodes.forEach((v,i)=>{if(grab?.held!==i&&v[6])for(let j=0;j<6;j++)v[j]=arr[i*8+j]})
+   steps+=8
+   const gap=M.joins.reduce((s,[a,b])=>s+Math.hypot(...M.nodes[a].slice(0,3).map((x,i)=>x-M.nodes[b][i])),0)
+   $('live').textContent=steps+' adım · '+M.joins.length+' bağ'+(M.joins.length?' · Δ '+(gap/M.joins.length).toFixed(1)+' mm':'')
+   space.frame();await new Promise(requestAnimationFrame)
+  }
+ }catch(err){if(token===epoch){stop();say(err.message,true)}}
+}
+$('run').onclick=()=>running?stop():simulate()
+click('reset',()=>rebuild(D,null,false))
+click('clearPins',()=>edit((d,p)=>{if(p)p.pins=[]}))
+click('fold',()=>{
+ if(!pid)return
+ stop()
+ const p=mesh(pid),xs=p.xy.map(v=>v[0]),cx=(Math.max(...xs)+Math.min(...xs))/2
+ p.xy.forEach(([x],i)=>{
+  const v=M.nodes[p.offset+i]
+  if(v[6]&&x>cx){v[0]-=1.86*(x-cx);v[2]+=.51*(x-cx);v.splice(3,3,...v.slice(0,3))}
+ })
+ space.frame()
+})
+for(const [id,k] of [['left',-1],['right',1]])click(id,()=>{space.angle+=k*Math.PI/9;space.render()})
+function zoom3(k){space.zoom=Math.max(.35,Math.min(5,space.zoom*k));space.render()}
+click('more',()=>zoom3(1.25));click('less',()=>zoom3(.8))
+click('home',()=>{space.angle=0;space.zoom=1;space.target=400;space.render()})
+const canvas=$('scene')
+canvas.onwheel=e=>{e.preventDefault();zoom3(e.deltaY>0?.9:1/.9)}
+canvas.onpointerdown=e=>{
+ if(grab||busy)return
+ canvas.setPointerCapture(e.pointerId)
+ const start={x:e.clientX,y:e.clientY,angle:space.angle,target:space.target,tool}
+ if(tool==='orbit'){grab=start;return}
+ if(tool==='pen'){locked(()=>pen(space.hit(e,true)));return}
+ const hit=space.hit(e)
+ if(!hit){say('Kumaşa dokunun.',true);return}
+ const {p,i,uv}=hit
+ select(p.id,nearest(uv,p))
+ if(tool==='style'){locked(()=>trace(p.id,uv));return}
+ if(tool==='pin'){
+  locked(()=>edit((d,q)=>{
+   if(p.pins.includes(i))q.pins=q.pins.filter(a=>dist(a,p.xy[i])>.001)
+   else q.pins.push(p.xy[i])
+  }));return
+ }
+ if(tool==='pull'||tool==='move'){
+  const pos=p.offset+i,v=M.nodes[pos]
+  grab={...start,p,base:v.slice(),delta:[0,0,0]}
+  if(tool==='pull'){grab.held=pos;v[6]=0;simulate()}
+  else{stop();grab.all=p.xy.map((_,j)=>M.nodes[p.offset+j].slice())}
+ }
+}
+canvas.onpointermove=e=>{
+ if(!grab)return
+ const dx=e.clientX-grab.x,dy=e.clientY-grab.y
+ if(grab.tool==='orbit'){
+  space.angle=grab.angle-dx*.009;space.target=grab.target-dy*space.scale;space.render();return
+ }
+ const delta=grab.delta=[dx*space.scale*Math.cos(space.angle),dy*space.scale,-dx*space.scale*Math.sin(space.angle)]
+ const move=(v,base)=>{for(let j=0;j<3;j++)v[j+3]=v[j]=base[j]+delta[j]}
+ if(grab.all)grab.all.forEach((base,i)=>move(M.nodes[grab.p.offset+i],base))
+ else move(M.nodes[grab.held],grab.base)
+ space.frame()
+}
+canvas.onpointerup=canvas.onpointercancel=()=>{
+ const g=grab;grab=null
+ if(!g||g.tool==='orbit')return
+ if(g.all)locked(()=>edit((d,p)=>g.delta.forEach((v,i)=>p.pose[i]+=v)))
+ else M.nodes[g.held][6]=g.base[6]
+}
+function button(text,fn){
+ const b=document.createElement('button');b.textContent=text;b.onclick=()=>locked(fn);return b
+}
+async function discover(filter={}){
+ const cards=await api('discover',{q:$('query').value,...filter})
+ $('cards').replaceChildren(...cards.map(c=>{
+  const card=document.createElement('article')
+  const polys=c.format==='lilipli-workshop-2'?c.outline:[{points:c.outline,color:'#288573'}]
+  const pts=polys.flatMap(p=>p.points),xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1])
+  if(pts.length){
+   const x=Math.min(...xs)-10,y=Math.min(...ys)-10
+   card.innerHTML='<svg viewBox="'+[x,y,Math.max(...xs)-x+10,Math.max(...ys)-y+10].join(' ')+'">'+polys.map(p=>'<polygon points="'+p.points.join(' ')+'" fill="'+p.color+'" stroke="#17534c"/>').join('')+'</svg>'
+  }
+  const title=document.createElement('p');title.textContent=c.title+' · '+c.author+' v'+c.version+(c.visibility==='private'?' · özel':'')+(c.credit?' ↳ '+c.credit.author+' v'+c.credit.version:'')
+  card.append(title,button('Sakla',async()=>{await api('collect',{id:c.id});say('Gardıropta')}),button('Takip et',async()=>{await api('follow',{author:c.author});say('Takip ediliyor')}))
+  if(c.remix)card.append(button('Kopyamı aç',async()=>{
+   if(!allowLoad())return
+   const result=await api('remix',{id:c.id});$('gallery').close();await load(result)
+  }))
+  else card.append(' Kopya kapalı')
+  return card
+ }))
+ say(cards.length+' tasarım')
+}
+click('social',()=>{$('gallery').showModal();return discover()})
+click('back',()=>$('gallery').close())
+click('search',()=>discover());click('saved',()=>discover({collection:'wardrobe'}));click('following',()=>discover({following:true}))
+click('publish',async()=>{
+ await api('publish',{...current(),title:$('title').value,visibility:$('visibility').value,remix:$('allow').checked})
+ await discover();say('Yerel ağda paylaşıldı · v'+doc.version)
+})
+locked(async()=>load(await api('studio')))

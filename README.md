@@ -4,7 +4,20 @@
 
 Ürün ölçütü, kategori seçmeden boş başlayıp kumaşı masada veya mankende kurmak, değiştirilen sürümü izinli bir kopyada açmak ve **aynı sürümün ölçülü dikiş kalıbını** alabilmek. Sayısal kontrol fiziksel prova yerine geçmez.
 
-İlk doğrulama, iki komşu manken bölgesinin 101,28 mm ortak kenarı ve kesimden sonra alt aralıklara aktarılan dikiş. Sıradaki kontrol atölye, paylaşım ve baskının tek oturumda sınanması.
+[Serbest atölyeyi aç](http://127.0.0.1:8765/) · [Eski etek akışı](http://127.0.0.1:8765/skirt)
+
+```sh
+./setup-export
+./launch --actor ada --port 8765
+# İkinci terminalde
+./launch --actor deniz --port 8766
+```
+
+**Yeni tasarım** ile masada köşeler çizip **Kapat · Kumaş** seç. Alternatif olarak **Manken** seç, 3D kalemle noktalar koy ve **Alanı kapat** ile bitir. Döndürme düğmeleri kalemi kapatmaz. Ortak köşeler 20 mm yakınlıkta yakalanır. **Kalıba aç** ile işaretli bölgeleri birlikte aç. **Stil çiz** ile kumaşın üzerinde en az iki noktaya dokun. **Kes**, **Kes ve dik** veya **Yardımcı çizgi** seç. Dikiş için iki kenarın yüzdelerini A ve B ile belirle. Okların yönünü kontrol et. **Sürüm kaydet** sonrası **Kalıp paketi** o sürümün SVG, DXF, A4, A0 ve ölçü kaydını verir. **Keşfet · Paylaş** yerel profillerle çalışır.
+
+[Belge ve açınım](workshop.py) · [Rust çözücüsü](src/cloth.rs) · [WebGL görünümü](web/space.js) · [Üretim](production.py) · [Tarayıcı sınaması](tests/atelier.py). Görüntüleyici [Three.js 0.180.0](https://www.npmjs.com/package/three/v/0.180.0) dağıtımının iki değiştirilmemiş modülünü içerir. [MIT bildirimi](licenses/three.txt). Açınım ve kalıp hesabı bağımsızdır.
+
+İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birinci pakette iki, ikincide üç dikiş doğrulandı. Sıradaki kontrol indirilen paketin atölyede yeniden ölçümü ve kesintisiz kayıt.
 
 ## Önceki etek örneği
 
@@ -31,12 +44,13 @@ Rust 2024 destekli kararlı Rust ve Cargo, Python 3.9+ ve modern bir tarayıcı 
 ```sh
 git clone https://github.com/nosey-dewdrop/lilipli.git
 cd lilipli
+./setup-export
 ./launch
 ```
 
-[Atölyeyi aç](http://127.0.0.1:8765). **Kemer altından boy** alanına 47 yazıp **Görünümü güncelle** ve **Yeni sürüm kaydet** düğmelerine bas. Ctrl+C ile durdurup tekrar `./launch` çalıştırınca son kayıt açılır. Bu kez 58 cm dene. **Sürümler** menüsünden ilk haline dönebilirsin.
+[Eski örneği aç](http://127.0.0.1:8765/skirt). **Kemer altından boy** alanına 47 yazıp **Görünümü güncelle** ve **Yeni sürüm kaydet** düğmelerine bas. Ctrl+C ile durdurup tekrar `./launch` çalıştırınca son kayıt açılır. Bu kez 58 cm dene. **Sürümler** menüsünden ilk haline dönebilirsin.
 
-Kayıtlar yerel `.lilipli/` dizinindedir. Farklı bir klasör için `LILIPLI_HOME` tanımlanabilir. Temel düzenleyici için üçüncü taraf çalışma zamanı paketi gerekmez. PDF ve DXF için aşağıdaki üretim kurulumunu yapıp yeniden başlat.
+Kayıtlar yerel `.lilipli/` dizinindedir. Farklı bir klasör için `LILIPLI_HOME` tanımlanabilir. Eski etek düzenleyicisi için üçüncü taraf çalışma zamanı paketi gerekmez. PDF ve DXF için aşağıdaki üretim kurulumunu yapıp yeniden başlat.
 
 ## Motor ve testler
 
@@ -53,7 +67,7 @@ Rust API’si `lilipli::skirt(55)` ve CLI aynı hesabı kullanır. [Kalıp](src/
 
 Tarayıcı testi için Node.js 22 ve Chrome veya Chromium gerekir. Gerekirse `CHROME` değişkenine tarayıcının çalıştırılabilir dosyasını ver. `tests/run ../lilipli-test-01` yeni bir çıktı dizininde kayıt, yeniden açma, ikinci düzenleme ve hatalı giriş davranışını sınar.
 
-Bu prototip yalnızca 40–75 cm aralığında tam sayı boyları ve referans manken veya 68–90 cm bel çevresi destekler. Tekil SVG dikiş payı içermez. Kumaş kalibre edilmedi. Simülasyon fiziksel prova yerine geçmez.
+Bu eski örnek yalnızca 40–75 cm aralığında tam sayı boyları ve referans manken veya 68–90 cm bel çevresi destekler. Tekil SVG dikiş payı içermez. Kumaş kalibre edilmedi. Simülasyon fiziksel prova yerine geçmez.
 
 ## Üretim paketi
 

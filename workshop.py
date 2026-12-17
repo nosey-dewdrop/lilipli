@@ -54,7 +54,15 @@ def identifier(x):
 def validate(d):
     require(d['unit']=='mm' and len(d['panels'])<=80 and len(d['seams'])<=1200,'Belge sınırı aşıldı.')
     require(d['avatar'] in (None,1,1.15,.88),'Manken tipi geçersiz.')
+    for seq in [d['draft'],d.get('pen',[]),d.get('trace',{}).get('points',[])]:
+        require(type(seq)==list and len(seq)<=1024,'Çizgi çok uzun.')
+        for q in seq:vec(q)
     ids=set()
+    for r in d['regions']:
+        require(identifier(r['id']) and r['id'] not in ids and 3<=len(r['points'])<=150,'Alan geçersiz.')
+        ids.add(r['id'])
+        for q in r['points']:vec(q)
+        require(Polygon(r['points']).is_valid,'Alan kendini kesiyor.')
     lines={}
     issues=[]
     lengths=[]
@@ -67,6 +75,13 @@ def validate(d):
         require(30<=p['mass']<=900 and 1<=p['stretch']<=100 and 0<=p['bend']<=100,'Malzeme değeri geçersiz.')
         require(0<=p['allowance']<=60 and type(p['count'])==int and 1<=p['count']<=20 and -180<=p['grain']<=180,'Pay, yön veya adet geçersiz.')
         vec(p['pose'],5)
+        if 'chart' in p:
+            c=p['chart']
+            vec([c[k] for k in ('dx','dy','center','radius','offset')],5)
+            require(c['radius']>0 and any(len(c['profile'])==len(profile(size)) and
+                    all(math.dist(vec(a),b)<1e-7 for a,b in zip(c['profile'],profile(size))) for size in (1,1.15,.88))
+                    and len(c['inverse'])==len(c['profile']) and all(math.dist(vec(a),[s,y])<1e-7
+                    for a,(y,s) in zip(c['inverse'],meridian(c['profile']))),'Manken eşlemesi geçersiz.')
         for q in p['pins']:vec(q)
         for guide in p['guides']:
             for q in guide:vec(q)
@@ -78,6 +93,8 @@ def validate(d):
         for e,v in ls.items():lines[pid,e]=v
         for e in p['edges']:
             require(all(0<=t<=1 for t in e.get('marks',[])),'Çentik kenar dışında.')
+    if d.get('trace'):
+        require(d['trace']['id'] in ids,'Stil çizgisinin parçası bulunamadı.')
     occupied={}
     for s in d['seams']:
         require(identifier(s['id']) and s['id'] not in ids and type(s['ease'])==bool,'Dikiş kimliği geçersiz.')
@@ -289,7 +306,7 @@ def join(d,ids):
 
 def mesh(d):
     lines,lengths,issues=validate(d)
-    if d.get('draft') or d.get('regions'):issues.append('Açık çizimi veya manken bölgesini tamamlayın.')
+    if d.get('draft') or d.get('regions') or d.get('pen'):issues.append('Açık çizimi veya manken bölgesini tamamlayın.')
     extra={k:set() for k in lines}
     samples=[]
     for s,lens in zip(d['seams'],lengths):

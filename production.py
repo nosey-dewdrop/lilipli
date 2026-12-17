@@ -17,7 +17,7 @@ def patterns(doc):
     import workshop as w
     d=doc['design']
     lines,lens,issues=w.validate(d)
-    if d.get('draft') or d.get('regions') or d.get('trace'):issues.append('Açık çizimleri tamamlayın.')
+    if d.get('draft') or d.get('regions') or d.get('pen') or d.get('trace'):issues.append('Açık çizimleri tamamlayın.')
     if issues:raise ValueError(' '.join(issues))
     result=[]
     for p in d['panels']:

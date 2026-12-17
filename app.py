@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
 DATA = Path(os.environ.get('LILIPLI_HOME', ROOT/'.lilipli')).resolve()
 LOCK = threading.Lock()
-STATIC = {'/':'web/index.html','/skirt':'web/index.html',**{
+STATIC = {'/':'web/studio.html','/skirt':'web/index.html',**{
     '/'+name:'web/'+name for name in ['studio.js','studio.css','space.js','vendor/three.core.min.js','vendor/three.module.min.js']},
     '/reference.js':'web/reference.js','/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
 

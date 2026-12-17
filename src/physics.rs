@@ -24,6 +24,7 @@ pub fn solve(
     w: f64,
     profile: &[(f64, f64, f64)],
     stiff: bool,
+    angle: f64,
 ) -> Result<(Vec<V>, usize, f64), &'static str> {
     let (shear, bend, damp) = if stiff {
         (0.83, 0.68, 0.954)
@@ -63,8 +64,8 @@ pub fn solve(
                     continue;
                 }
                 let b = idx(j + dj, (i as i32 + N as i32 + di) as usize);
-                let x = pattern(0., drop, w);
-                let y = pattern(di as f64 * du, drop + dj as f64 * step, w);
+                let x = pattern(0., drop, w, angle);
+                let y = pattern(di as f64 * du, drop + dj as f64 * step, w, angle);
                 links.push(Link {
                     a,
                     b,

@@ -12,14 +12,15 @@ const clone=x=>JSON.parse(JSON.stringify(x))
 let lines=[],drawing=false,dirty=false,history=[],future=[],split=true
 for(let n=68;n<=90;n++)$('body').add(new Option(String(n),n))
 function recipe(){
-  return {cm:input.valueAsNumber,body:+$('body').value,fabric:$('fabric').value,print:$('print').value,lines:clone(lines)}
+  return {cm:input.valueAsNumber,body:+$('body').value,flare:+$('flare').value,fabric:$('fabric').value,print:$('print').value,lines:clone(lines)}
 }
 function settings(d){
-  return {cm:d.cm,body:d.spec.body_cm||0,fabric:d.spec.fabric||'soft',print:d.print||'plain',lines:clone(d.lines||[])}
+  return {cm:d.cm,body:d.spec.body_cm||0,flare:Math.round(d.spec.sector_rad*100),fabric:d.spec.fabric||'soft',print:d.print||'plain',lines:clone(d.lines||[])}
 }
 function set(r){
   input.value=r.cm
   $('body').value=r.body
+  $('flare').value=r.flare||82
   $('fabric').value=r.fabric
   $('print').value=r.print
   lines=clone(r.lines)
@@ -127,7 +128,7 @@ function controls(busy){
   input.disabled=busy||!baseline
   $('solve').disabled=busy||!baseline||empty
   $('save').disabled=busy||!current||(!current.token&&!dirty)||current.cm!==input.valueAsNumber
-  for(const k of ['body','fabric','print'])$(k).disabled=busy||!baseline
+  for(const k of ['body','fabric','print','flare'])$(k).disabled=busy||!baseline
   for(const k of ['file','export','scene','star','publish'])$(k).disabled=busy||dirty||!current?.version
   $('undo').disabled=busy||!history.length
   $('redo').disabled=busy||!future.length
@@ -211,7 +212,7 @@ async function post(path,body){
   if(!response.ok)throw Error((await response.json()).error)
   return response
 }
-input.oninput=$('body').onchange=$('fabric').onchange=$('print').onchange=()=>{
+input.oninput=$('flare').onchange=$('body').onchange=$('fabric').onchange=$('print').onchange=()=>{
   if(current)remember({...settings(current),lines:clone(lines)})
   future=[]
   ++ticket
@@ -220,7 +221,7 @@ input.oninput=$('body').onchange=$('fabric').onchange=$('print').onchange=()=>{
   controls(false)
   message('Yeni ölçüyü görmek için görünümü güncelleyin.')
   const id=ticket
-  if(!estimate||empty)return
+  if(!estimate||empty||$('flare').value!=='82')return
   post('/estimate',recipe()).then(r=>r.json()).then(p=>{
     if(id===ticket&&Number.isFinite(p.mm))message('Tahmini etek yüksekliği '+(p.mm/10).toFixed(1)+' cm. Döküm için güncelleyin.')
   }).catch(()=>{})

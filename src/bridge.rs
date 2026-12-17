@@ -1,6 +1,10 @@
 // The caller borrows a NUL-terminated buffer until the next solve on this thread.
 // No allocation, deallocation or deserialisation by foreign callers.
-use std::{cell::RefCell, ffi::{CString, c_char}, ptr};
+use std::{
+    cell::RefCell,
+    ffi::{CString, c_char},
+    ptr,
+};
 
 thread_local! {
     static SNAPSHOT: RefCell<Option<CString>> = const { RefCell::new(None) };
@@ -8,6 +12,11 @@ thread_local! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn lilipli_skirt_json(cm: u32, body: u32, firm: u32) -> *const c_char {
+    lilipli_draft_json(cm, body, firm, 82)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lilipli_draft_json(cm: u32, body: u32, firm: u32, flare: u32) -> *const c_char {
     SNAPSHOT.with(|slot| {
         let mut slot = slot.borrow_mut();
         *slot = None;
@@ -16,7 +25,9 @@ pub extern "C" fn lilipli_skirt_json(cm: u32, body: u32, firm: u32) -> *const c_
             1 => "firm",
             _ => return ptr::null(),
         };
-        *slot = crate::garment(cm, body, fabric).ok().and_then(|s| CString::new(s).ok());
+        *slot = crate::draft(cm, body, fabric, flare)
+            .ok()
+            .and_then(|s| CString::new(s).ok());
         slot.as_ref().map_or(ptr::null(), |s| s.as_ptr())
     })
 }

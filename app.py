@@ -63,11 +63,11 @@ def save(data, parent):
 
 # Keep a bounded set of previews, addressed by an unguessable token.
 pending = {}
-def compute(cm,body=0,fabric='soft',**opts):
-    recipe=validate_recipe({'cm':cm,'body':body,'fabric':fabric,'print':opts.get('print','plain'),
+def compute(cm,body=0,fabric='soft',flare=82,**opts):
+    recipe=validate_recipe({'cm':cm,'body':body,'fabric':fabric,'flare':flare,'print':opts.get('print','plain'),
                             'lines':opts.get('lines',[])})
     key = fingerprint()
-    cmd = [str(ENGINE),str(cm),str(body),fabric]
+    cmd = [str(ENGINE),str(cm),str(body),fabric,str(flare)]
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,cwd=ROOT) as p:
         print('solve',p.pid,cmd,flush=True,file=sys.stderr)
         try:
@@ -82,7 +82,7 @@ def compute(cm,body=0,fabric='soft',**opts):
     obj = json.loads(raw)
     if obj['spec']['length_cm'] != cm or obj['simulation']['steps'] != 180:
         raise RuntimeError('Eksik hesaplama')
-    if obj['spec']['body_cm']!=body or obj['spec']['fabric']!=fabric:
+    if obj['spec']['sector_rad']!=flare/100 or obj['spec']['body_cm']!=body or obj['spec']['fabric']!=fabric:
         raise RuntimeError('Model parameter mismatch')
     obj.update({'print':recipe['print'],'lines':recipe['lines']})
     if any(l.get('cut') for l in recipe['lines']):
@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,json.dumps(result).encode())
             if self.path=='/estimate':
                 r=validate_recipe(body)
-                if not estimate_available():
+                if not estimate_available() or r.get('flare',82)!=82:
                     return self.send(200,b'{"mm":null}')
                 from estimate import predict
                 y=predict(r['body'],r['fabric'],r['cm'])

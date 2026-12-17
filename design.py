@@ -9,8 +9,10 @@ def digest(data):
                                      separators=(',',':')).encode()).hexdigest()
 
 def validate(recipe):
-    if not isinstance(recipe,dict) or set(recipe)!={'cm','body','fabric','print','lines'}:
+    if not isinstance(recipe,dict) or set(recipe)-{'flare'}!={'cm','body','fabric','print','lines'}:
         raise ValueError('Tasarım alanları geçersiz.')
+    if type(recipe.get('flare',82))!=int or recipe.get('flare',82) not in (60,82,104):
+        raise ValueError('Geçersiz etek açılımı.')
     cm,body=recipe['cm'],recipe['body']
     if type(cm) is not int or not 40<=cm<=75:
         raise ValueError('40 ile 75 arasında tam santimetre girin.')
@@ -34,7 +36,7 @@ def validate(recipe):
 
 def inputs(doc):
     return validate(dict(cm=doc['cm'],body=doc['spec'].get('body_cm',0),
-        fabric=doc['spec'].get('fabric','soft'),print=doc.get('print','plain'),lines=doc.get('lines',[])))
+        fabric=doc['spec'].get('fabric','soft'),flare=round(doc['spec']['sector_rad']*100),print=doc.get('print','plain'),lines=doc.get('lines',[])))
 
 def pack(doc,remix=False):
     data=dict(format='lilipli-skirt-1',source=doc['checksum'],version=doc['version'],

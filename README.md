@@ -201,3 +201,15 @@ cargo run --release --offline --locked --example apron > apron.obj
 ```
 
 425 köşe, 384 dörtgen. Aynı 180 adımda 16 geçişle en büyük mutlak boy değişimi %12,37, 96 geçişle %2,44 ölçüldü. Bu değerler yalnızca sert bağlar için sayısal kısıt hatasıdır. Malzeme kalibrasyonu yapılmadı.
+
+## Açılımı değiştir
+
+[Kaydedilmiş kesimde geniş açılım](screenshots/wide.png). Aynı 55 cm boy ve 80 cm vücut belinde **Dar**, **Klasik**, **Geniş** seçenekleri etek çevresini sırasıyla yaklaşık 150,0, 174,2 ve 198,4 cm yapar. Kemer 84 cm kalır. Açılım dikişleri ve yüzey izlerini koruyarak 2D sektörü ve 3D bağların dinlenme uzunluklarını değiştirir. Tahmin modeli yalnız klasik açılımda çalışır.
+
+```sh
+cargo build --offline --locked --release
+target/release/lilipli 55 80 firm 104 > genis.json
+python3 tests/flare.py
+```
+
+Rust `draft`, C `lilipli_draft_json` ve JavaScript SDK son parametre olarak panel açısını radyanın yüzde biri cinsinden alır. Desteklenen değerler 60, 82 ve 104. Eski çağrılar ve eski dosyalar 82 kullanır.

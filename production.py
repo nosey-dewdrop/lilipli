@@ -249,6 +249,41 @@ def package(doc,allowance=10,width=1500,centre=False):
         z.writestr('layout.json',json.dumps(plan,allow_nan=False,indent=2))
     return buf.getvalue()
 
+def measure(blob,doc):
+    """Read only our own bundle. Never extract or render uploaded markup."""
+    import xml.etree.ElementTree as ET
+    plan=layout(doc)
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            names=['layout.json','pieces.svg','pieces.dxf','A0.pdf','A4.pdf']
+            if sorted(z.namelist())!=sorted(names) or sum(i.file_size for i in z.infolist())>32_000_000:
+                raise ValueError('Beklenmeyen paket içeriği.')
+            meta=json.loads(z.read('layout.json'))
+            if doc.get('sourceVersion') and meta.get('checksum')==doc.get('source'):
+                doc=dict(doc,checksum=doc['source'],version=doc['sourceVersion'])
+                plan=layout(doc)
+            if meta.get('checksum')!=doc['checksum'] or meta.get('version')!=doc['version']:
+                raise ValueError('Paket seçili sürüme ait değil.')
+            meta.pop('tiles',None)
+            if meta!=json.loads(json.dumps(plan)):raise ValueError('Kalıp kaydı sürümle eşleşmiyor.')
+            data=z.read('pieces.svg')
+            if data!=svg(plan).encode():raise ValueError('SVG konturu değişmiş.')
+            root=ET.fromstring(data)
+    except (zipfile.BadZipFile,KeyError,AttributeError,RuntimeError,UnicodeError) as err:
+        raise ValueError('Kalıp paketi okunamadı.') from err
+    for p in plan['pieces']:
+        group=root.find("./{*}g[@id='"+p['id']+"']")
+        row=group.find("./{*}polyline[@data-role='sew']")
+        pts=[tuple(map(float,q.split(','))) for q in row.attrib['points'].split()]
+        start=0
+        for e in p['edges']:
+            stop=start+len(e['points'])
+            e['measured']=pts[start:stop]
+            e['mm']=LineString(e['measured']).length
+            start=stop-1
+        if start+1!=len(pts):raise ValueError('SVG dikiş hattı eksik.')
+    return plan
+
 if __name__=='__main__':
     arg=argparse.ArgumentParser()
     arg.add_argument('source',type=Path)

@@ -17,7 +17,7 @@
 
 [Belge ve açınım](workshop.py) · [Rust çözücüsü](src/cloth.rs) · [WebGL görünümü](web/space.js) · [Üretim](production.py) · [Tarayıcı sınaması](tests/atelier.py). Görüntüleyici [Three.js 0.180.0](https://www.npmjs.com/package/three/v/0.180.0) dağıtımının iki değiştirilmemiş modülünü içerir. [MIT bildirimi](licenses/three.txt). Açınım ve kalıp hesabı bağımsızdır.
 
-İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birinci pakette iki, ikincide üç dikiş doğrulandı. Sıradaki kontrol indirilen paketin atölyede yeniden ölçümü ve kesintisiz kayıt.
+İki profilli sınamada 189,47 mm kaynak kenarı kopyada 224,007 mm ve ikinci çalışmada 212,004 mm oldu. Birinci pakette iki, ikincide üç dikiş doğrulandı. **Aç · JSON / ZIP** ile aynı sürümün ZIP dosyasını seç. Uygulama kayıt özetini ve vektörleri karşılaştırıp gerçek SVG dikiş çizgisi üzerinde kenarı ölçer. Başka sürümün paketi reddedilir. Sıradaki doğrulama temiz bir kopyada kesintisiz kayıt.
 
 ## Önceki etek örneği
 

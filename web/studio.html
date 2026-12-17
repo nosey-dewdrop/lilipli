@@ -8,7 +8,7 @@
  <button id="new">＋ Yeni tasarım</button><button id="undo">↶ Geri al</button><button id="redo">↷ Yinele</button>
  <select id="versions" aria-label="Kayıtlar"></select>
  <button id="save" class="solid">Sürüm kaydet</button>
- <button id="open">Aç</button><input id="upload" type="file" accept=".json" hidden>
+ <button id="open">Aç · JSON / ZIP</button><input id="upload" type="file" accept=".json,.zip" hidden>
  <button id="file">Tasarımı indir</button><button id="export">Kalıp paketi ↓</button><button id="social">Keşfet · Paylaş</button>
 </header>
 <div id="bar"><span id="status" role="status">Atölye açılıyor…</span><span id="meta"></span></div>
@@ -60,6 +60,14 @@
  <a href="/skirt">Önceki etek atölyesi ↗</a>
 </aside>
 </main>
+<dialog id="check">
+ <h2>Kalıp kontrolü <small id="source"></small><button id="leave">Atölyeye dön</button></h2>
+ <div class="row"><select id="checkPanel" aria-label="Ölçülecek parça"></select><select id="checkEdge" aria-label="Ölçülecek kenar"></select></div>
+ <svg id="printView" xmlns="http://www.w3.org/2000/svg"></svg>
+ <h2 id="readout"></h2>
+ <p>Siyah kesim hattı · Yeşil dikiş hattı · Turuncu ölçülen kenar</p>
+ <p id="audit"></p>
+</dialog>
 <dialog id="gallery">
  <h2>Keşfet <small>Yerel profiller</small><button id="back">Atölyeye dön</button></h2>
  <div class="row"><input id="title" placeholder="Tasarım adı"><select id="visibility"><option value="public">Herkes</option><option value="private">Özel</option></select><label><input id="allow" type="checkbox">Kopya izni</label><button id="publish" class="solid">Paylaş</button></div>

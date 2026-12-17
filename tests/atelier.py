@@ -132,6 +132,11 @@ def run(page):
     contour=[(180,135),(537,169),(628,359),(502,629),(156,555)] if not alt else [(180,211),(510,170),(650,600),(208,560)]
     for q in contour:point(board(*q))
     click('finish');snap('free')
+    if alt:
+        before=p.input_value('#mm')
+        p.fill('#mm','-40');click('resize',True)
+        assert 'pozitif' in p.inner_text('#status') and p.input_value('#mm')==before
+        click('straight');click('undo')
     mode('pin');point(screen(-145,203));mode('pull')
     drag(screen(80,400),screen(237,330))
     p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
@@ -203,9 +208,15 @@ def run(page):
     if alt:
         click('save');post('Kapalı',False)
         click('save');post('Saklı',False,True)
-    go(start('deniz'));click('social');snap('discover')
+    stop();go(start('deniz'));click('social');snap('discover')
     if alt:
         assert 'Saklı' not in p.inner_text('#cards') and 'Kopya kapalı' in p.inner_text('#cards')
+        import sqlite3
+        with sqlite3.connect(out/'data'/'network.sqlite') as db:
+            ids=dict(db.execute('SELECT title,id FROM posts'))
+        for dest,title in [('preview','Saklı'),('remix','Saklı'),('download','Saklı'),('remix','Kapalı')]:
+            res=p.request.post(p.url+dest,data={'id':ids[title]})
+            assert res.status==403 and 'recipe' not in res.text()
     card=p.locator('article').filter(has_text='Kavis')
     card.get_by_text('Sakla').click();wait()
     card.get_by_text('Kopyamı aç').click();wait()
@@ -228,13 +239,29 @@ def run(page):
     piece=next(x for x in plan['pieces'] if x['id']==first['id'])
     assert abs(piece['edges'][0]['length_mm']-target)<.1
     print('edge',old,target,piece['edges'][0]['length_mm'],flush=True)
-    snap('package')
+    p.set_input_files('#upload',path);wait()
+    assert abs(float(p.inner_text('#readout').split()[-2])-target)<.1
+    snap('package');pause(1200);click('leave')
     post('Yeni kavis')
-    stop();stop();go(start('ada'));p.select_option('#versions','2');wait();choose('panel',0)
+    stop();go(start('ada'));p.select_option('#versions','2');wait();choose('panel',0)
     assert float(p.input_value('#mm'))==old;snap('original')
     if alt:
+        p.set_input_files('#upload',path);wait(True)
+        assert 'seçili sürüme' in p.inner_text('#status')
         p.set_input_files('#upload',root/'examples/stripe.json');wait();snap('legacy')
         click('save');assert len(read('ada',5)['design']['panels'])==4
+        p.set_input_files('#upload',out/'lilipli-v2.lilipli.json');wait()
+        assert read('ada',6)['design']==changed['design']
+        assert read('ada',6)['source']==changed['checksum']
+        snap('imported')
+        p.set_input_files('#upload',path);wait()
+        assert p.locator('#check').is_visible()
+        click('leave')
+        p.set_input_files('#upload',root/'examples/cut.json');wait();click('save')
+        converted=read('ada',7)['design']
+        assert len(converted['panels'])==5 and len(converted['seams'])>100
+        assert not w.validate(converted)[2]
+        snap('legacy-cut')
     assert not errors,errors
 
 with sync_playwright() as pw:

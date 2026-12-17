@@ -240,12 +240,18 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         if host not in (f'localhost:{port}',f'127.0.0.1:{port}') or \
            self.headers.get('Origin') not in (None,'http://'+host) or \
-           self.headers.get_content_type() != ('application/octet-stream' if self.path=='/step' else 'application/json'):
+           self.headers.get_content_type() != ('application/octet-stream' if self.path in ('/step','/measure') else 'application/json'):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
-            if not 0 < size <= (6000000 if self.path=='/step' else 2097152):
+            if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path=='/step' else 2097152):
                 raise ValueError('İstek boyutu geçersiz.')
+            if self.path=='/measure':
+                from production import measure
+                doc=read(int(self.headers['Lilipli-Version']))
+                if doc['schema']!=2:raise ValueError('Atölye sürümünü seçin.')
+                report=measure(self.rfile.read(size),doc)
+                return self.send(200,json.dumps(report,allow_nan=False).encode())
             if self.path=='/step':
                 proc=subprocess.run([ENGINE,'--step'],input=self.rfile.read(size),capture_output=True,timeout=5)
                 if proc.returncode:raise ValueError('Fizik çerçevesi geçersiz.')

@@ -129,7 +129,20 @@ def meridian(rows):
 
 def world(p,uv):
     x,y=uv
-    if 'chart' in p:
+    if 'wrap' in p:
+        # A strip or annular sector, described in the material plane.
+        ox,oy,radius,span,width,angle,height=vec(p['wrap'],7)
+        if span:
+            theta=math.atan2(x-ox,y-oy)*math.pi/span
+            drop=math.hypot(x-ox,y-oy)-radius
+            r=(radius+drop)*span/math.pi
+        else:
+            theta=(x-ox)*math.pi/width
+            drop=y-oy
+            r=width/math.pi
+        r=max(r,interp(profile(1),height+drop)+6)
+        x,y,z=r*math.sin(theta+angle),height+drop,r*math.cos(theta+angle)
+    elif 'chart' in p:
         c=p['chart']
         h=interp(c['inverse'],y-c['dy'])
         theta=(x-c['dx'])/c['radius']+c['center']
@@ -275,6 +288,13 @@ def child(p,shape,suffix):
     q.update(id=uid(),name=p['name'][:34]+suffix,fold=None,guides=[],
              edges=[dict(id=uid(),a=list(a)) for a in shape.exterior.coords[:-1]],
              pins=[v for v in p['pins'] if shape.buffer(.01).covers(Point(v))])
+    for guide in p['guides']:
+        if len(guide)<2:
+            if guide and shape.covers(Point(guide[0])):q['guides'].append(guide)
+            continue
+        fragment=shape.intersection(LineString(guide))
+        for g in getattr(fragment,'geoms',[fragment]):
+            if g.geom_type=='LineString' and g.length>0:q['guides'].append([list(v) for v in g.coords])
     return q
 
 def cut(d,key,points,sew):
@@ -395,15 +415,29 @@ def migrate(doc):
     d['avatar']=1
     lookup={}
     from cutting import cut_plan
-    plan=cut_plan(doc)
+    plan=cut_plan(dict(doc,lines=[]))
+    placements={}
     for i,src in enumerate(plan['panels']):
         raw=src['points']
         xy=[[x*1000,y*1000] for x,y in raw]
         left=min(x for x,y in xy)
         top=min(y for x,y in xy)
-        p=part([[x-left+35,y-top+40+i*90] for x,y in xy],src['id'],id=src['id'])
+        dx=35-left
+        dy=40-top+i*80
+        if i==3:dx+=max(x for x,y in xy)-left+50
+        placements[src['id']]=(dx,dy)
+        p=part([[x+dx,y+dy] for x,y in xy],src['id'],id=src['id'])
+        width=doc['spec']['waist_m']*500
+        span=doc['spec'].get('sector_rad',.82)
+        radius=width/span
+        angle=math.pi if 'back' in src['id'] else 0
+        if len(xy)==4:
+            wrap=[dx+width/2,dy,0,0,width,angle,360]
+            p['pins']=[list(e['a']) for e in p['edges'][:2]]
+        else:
+            wrap=[dx,dy-radius*math.cos(span/2),radius,span,width,angle,400]
         p.update(print=doc.get('print')=='stripe' or (doc.get('print')=='front' and src['id'].startswith('front')),
-                 pose=[0,0,-432 if 'back' in src['id'] else 0,0,0])
+                 wrap=wrap,bend=60 if doc['spec'].get('fabric')=='firm' else 22)
         d['panels'].append(p)
         edges=p['edges']
         if len(xy)==4:
@@ -415,21 +449,46 @@ def migrate(doc):
             lookup[src['id']+'.'+kind]=[(p['id'],edges[j]['id'],math.dist(xy[j],xy[(j+1)%len(xy)])) for j in indexes]
         for m in plan.get('notches',[]):
             if m['edge'].split('.')[0]!=p['id']:continue
-            q=Point(m['point_m'][0]*1000-left+35,m['point_m'][1]*1000-top+40+i*90)
+            q=Point(m['point_m'][0]*1000+dx,m['point_m'][1]*1000+dy)
             key,path=min(paths(p).items(),key=lambda x:x[1].distance(q))
             next(e for e in edges if e['id']==key).setdefault('marks',[]).append(path.project(q,normalized=True))
-    if not plan.get('joins'):
-        for a,b in plan['seams']:
-            la,lb=lookup[a],lookup[b]
-            require(len(la)==1 or len(lb)==1,'Dikiş bölmesi gerekli.')
-            total=sum(x[2] for x in lb)
-            f=0
-            for pid,e,length in lb:
-                nxt=min(1,f+length/total)
-                d['seams'].append(seam([*la[0][:2],1-f,1-nxt],[pid,e,0,1]))
-                f=nxt
-    else:
-        d['migrationWarning']='Eski bölünmüş kalıbın kenar bağlantılarını yeniden eşleyin.'
+    for a,b in plan['seams']:
+        la,lb=lookup[a],lookup[b]
+        require(len(la)==1 or len(lb)==1,'Dikiş bölmesi gerekli.')
+        total=sum(x[2] for x in lb)
+        f=0
+        for pid,e,length in lb:
+            nxt=min(1,f+length/total)
+            d['seams'].append(seam([*la[0][:2],1-f,1-nxt],[pid,e,0,1]))
+            f=nxt
+    for stroke in doc.get('lines',[]):
+        if stroke.get('cut'):continue
+        pid=stroke['panel']
+        dx,dy=placements[pid]
+        grid=doc['cloth']['local_m']
+        cols=doc['cloth']['columns']//2+1
+        rows=len(grid)//cols
+        guide=[]
+        for u,v,*_ in stroke['points']:
+            x,y=u*(cols-1),v*(rows-1)
+            col,row=min(int(x),cols-2),min(int(y),rows-2)
+            def uv(j):
+                a,b=grid[j*cols+col:j*cols+col+2]
+                return [m+(n-m)*(x-col) for m,n in zip(a,b)]
+            guide.append([offset+1000*(m+(n-m)*(y-row)) for m,n,offset in zip(uv(row),uv(row+1),(dx,dy))])
+        next(p for p in d['panels'] if p['id']==pid)['guides'].append(guide)
+    if any(s.get('cut') for s in doc.get('lines',[])):
+        from panels import cuts
+        for pid,info in cuts(doc).items():
+            dx,dy=placements[pid]
+            parent=next(p for p in d['panels'] if p['id']==pid)
+            children=[]
+            for i,src in enumerate(info['panels']):
+                shape=Polygon([(dx+1000*x,dy+1000*y) for x,y in src['points']])
+                q=child(parent,shape,' '+str(i+1))
+                q['id']=src['id']
+                children.append(q)
+            rebind(d,[parent],children,True)
     return d
 
 def preview(doc):

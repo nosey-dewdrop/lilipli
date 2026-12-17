@@ -50,3 +50,4 @@ article svg{width:100%;height:168px;background:#f7f7f3}
 #status.error,#feedback.error{color:#aa3b22}
 @media(max-width:1100px){main{grid-template-columns:1fr 1fr;height:auto}section{height:74vh;min-height:540px}aside{grid-column:1/-1}button,nav button{min-height:38px}}
 @media(max-width:700px){main{display:block;padding:6px}section{margin-bottom:10px}header{gap:4px}#bar{position:sticky;top:0;background:#f7f7f3;z-index:2}button,input,select{font-size:14px;min-height:41px}}
+#printView{height:46vh;width:100%;margin:12px 0;background:#f7f7f3}#audit{color:#145b4e;margin-top:8px}

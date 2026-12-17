@@ -76,6 +76,7 @@ click('save',async()=>{
 click('open',()=>$('upload').click())
 $('upload').onchange=()=>locked(async()=>{
  const f=$('upload').files[0];$('upload').value=''
+ if(f?.name.toLowerCase().endsWith('.zip'))return inspect(f)
  if(f&&allowLoad())await load(await api('convert','{"packet":'+await f.text()+'}'))
 })
 for(const [id,ext] of [['file','lilipli.json'],['export','zip']])click(id,async()=>{
@@ -209,6 +210,7 @@ click('copy',async()=>{
   const q=copy(p);q.id=uid();q.name=q.name.slice(0,34)+' kopya'
   transform(q,([x,y])=>[x+45,y+45])
   q.edges.forEach(e=>{const key=uid();if(e.id===q.fold)q.fold=key;e.id=key})
+  if(q.wrap){q.wrap[0]+=45;q.wrap[1]+=45}
   if(q.chart){q.chart.dx+=45;q.chart.dy+=45}
   q.pose[0]+=45;d.panels.push(q)
  })
@@ -363,6 +365,7 @@ svg.onpointermove=e=>{
  const d=copy(D),p=panel(d)
  if(type==='move'){
   transform(p,a=>a.map((x,i)=>x+delta[i]))
+  if(p.wrap){p.wrap[0]+=delta[0];p.wrap[1]+=delta[1]}
   if(p.chart){p.chart.dx+=delta[0];p.chart.dy+=delta[1]}
   if(d.trace?.id===pid)d.trace.points=d.trace.points.map(a=>a.map((x,i)=>x+delta[i]))
  }else{edge(p)[type]=q;delete edge(p).surface;delete p.edges.at(p.edges.indexOf(edge(p))-1).surface}
@@ -541,3 +544,30 @@ click('publish',async()=>{
  await discover();say('Yerel ağda paylaşıldı · v'+doc.version)
 })
 locked(async()=>load(await api('studio')))
+
+async function inspect(file){
+ if(!doc.version||dirty)throw Error('Paketin kaydedilmiş sürümünü açın.')
+ const res=await fetch('/measure',{method:'POST',headers:{'Content-Type':'application/octet-stream',
+  'Lilipli-Version':String(doc.version)},body:file})
+ const result=await res.json()
+ if(!res.ok)throw Error(result.error)
+ $('source').textContent='v'+result.version+' · '+result.checksum.slice(0,10)+' · '+result.seams.length+' dikiş'
+ options('checkPanel',result.pieces.map(p=>[p.id,p.name]),pid)
+ function show(){
+  const p=result.pieces.find(p=>p.id===$('checkPanel').value)
+  options('checkEdge',p.edges.map((q,i)=>[q.id,'Kenar '+(i+1)]),eid)
+  function read(){
+   const e=p.edges.find(q=>q.id===$('checkEdge').value)
+   const xs=p.cut.map(q=>q[0]),ys=p.cut.map(q=>q[1]),x=Math.min(...xs)-10,y=Math.min(...ys)-10
+   const target=$('printView')
+   target.setAttribute('viewBox',[x,y,Math.max(...xs)-x+10,Math.max(...ys)-y+10].join(' '))
+   const path=(pts,c,w)=>'<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" vector-effect="non-scaling-stroke"/>'
+   target.innerHTML=path(p.cut,'#192e29',2)+path(p.sew,'#137860',2)+path(p.grain,'#acacac',1)+path(e.measured,'#e86d2a',5)+p.marks.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="1.5" fill="#345"/>').join('')
+   $('readout').textContent='SVG ölçümü · '+e.mm.toFixed(3)+' mm'
+   $('audit').textContent='Kayıtla fark '+Math.abs(e.mm-e.length_mm).toFixed(5)+' mm · Pay '+p.allowance+' mm · Kesim ×'+p.count
+  }
+  $('checkEdge').onchange=read;read()
+ }
+ $('checkPanel').onchange=show;show();$('check').showModal()
+}
+$('leave').onclick=()=>$('check').close()

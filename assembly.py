@@ -82,7 +82,7 @@ def inspect(state):
     )
 
 
-def export(state, dest, ticks=8, mode="off"):
+def export(state, dest, ticks=8, mode="off", solver="native"):
     m = state["mesh"]
     metrics = inspect(state)
     if m["issues"]:
@@ -91,14 +91,28 @@ def export(state, dest, ticks=8, mode="off"):
         )
     if dest.exists():
         raise ValueError("Yeni bir çıktı klasörü seçin.")
-    positions = physics.step(m, ticks, mode)
+    positions = physics.step(m, ticks, mode, solver)
+    from dressform import strain
+
+    metrics["simulation"] = dict(
+        solver=solver,
+        ticks=ticks,
+        contact=mode,
+        strain={
+            p["id"]: strain(p, positions[p["offset"] : p["offset"] + len(p["xy"]), :3])
+            for p in m["parts"]
+        },
+    )
     for pair in metrics["seams"]:
         pair["gap_mm"] = physics.gap_mm(m, positions, pair)
     blob = production.package(state["document"])
     production.measure(blob, state["document"])
-    initial = physics.encode(m, min(8, ticks), mode)
+    initial = physics.encode(m, min(8, ticks), mode) if solver == "native" else None
     frame = dict(
-        initial=dict(sha256=hashlib.sha256(initial).hexdigest(), ticks=min(8, ticks), bytes=len(initial)),
+        solver=solver,
+        initial=dict(sha256=hashlib.sha256(initial).hexdigest(), ticks=min(8, ticks), bytes=len(initial))
+        if initial
+        else None,
         version=metrics["version"],
         checksum=metrics["checksum"],
         nodes=positions.tolist(),
@@ -115,7 +129,8 @@ def export(state, dest, ticks=8, mode="off"):
                 json.dumps(value, ensure_ascii=False, allow_nan=False)
             )
         (folder / "pattern.zip").write_bytes(blob)
-        (folder / "step.bin").write_bytes(initial)
+        if initial:
+            (folder / "step.bin").write_bytes(initial)
         folder.rename(dest)
     return metrics
 
@@ -127,12 +142,21 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--contact", choices=physics.MODES, default="off")
+    from learned import MODELS
+
+    parser.add_argument("--solver", choices=("native", *MODELS), default="native")
     args = parser.parse_args()
+    if args.solver != "native" and not args.out:
+        parser.error("Simülasyon için --out gerekli.")
     try:
         state = replay(
             json.loads(args.design.read_bytes()), json.loads(args.ops.read_bytes()) if args.ops else None
         )
-        report = export(state, args.out, args.steps, args.contact) if args.out else inspect(state)
+        report = (
+            export(state, args.out, args.steps, args.contact, args.solver)
+            if args.out
+            else inspect(state)
+        )
         print(json.dumps(report, ensure_ascii=False, allow_nan=False))
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError) as exc:
         print(str(exc), file=sys.stderr)

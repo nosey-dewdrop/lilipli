@@ -1,0 +1,10 @@
+[package]
+name = "lilipli-nedo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+nedo-cpu = "=0.1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

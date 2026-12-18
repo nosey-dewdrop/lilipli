@@ -97,7 +97,13 @@ async function api(path, data = {}, binary = false) {
   if (!r.ok) throw Error((await r.json()).error)
   if (binary) return r.blob()
   const result = await r.json()
-  if (path === 'studio') $('portable').hidden = !result.wasm
+  if (path === 'studio') {
+    $('portable').hidden = !result.wasm && !result.nedo
+    for (const option of $('backend').options) {
+      if (option.value !== 'native')
+        option.disabled = option.hidden = !(option.value.startsWith('nedo') ? result.nedo : result.wasm)
+    }
+  }
   if (['studio', 'commit', 'remix', 'convert'].includes(path)) {
     versions = result.versions
     actor = result.actor
@@ -175,12 +181,13 @@ function carry(result, op) {
 let journal = null,
   lastBatch = null
 const batch = () => (dirty ? journal : lastBatch)
-let extension = null
+let extension = null,
+  loadCell = null
 async function rebuild(d, op = null, history = true, prepared = null) {
   stop()
   $('delta').hidden = true
   const result = prepared || (await api('build', { design: d, op }))
-  extension = null
+  extension = loadCell = null
   proposal = result.proposal || []
   if (proposal.length) {
     previous = proposal.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
@@ -205,6 +212,7 @@ async function rebuild(d, op = null, history = true, prepared = null) {
   space.warning = null
   D = result.design
   M = result.mesh
+  steps = 0
   if (op?.kind === 'sew') probe = D.seams.at(-1)
   else if (history && op?.kind !== 'unsew') probe = null
   if (!panel()) {
@@ -373,6 +381,10 @@ function draw() {
   if (!D) return
   const p = panel(),
     e = p && edge(p)
+  if (loadCell?.id !== pid) loadCell = null
+  $('strain').hidden = !p
+  $('loaded').hidden = !loadCell
+  space.loadCell = loadCell
   $('who').textContent = 'Atölye' + (actor ? ' / ' + actor : '')
   $('meta').textContent =
     (doc.credit ? '↳ ' + doc.credit.author + ' v' + doc.credit.version + ' · ' : '') +
@@ -429,7 +441,7 @@ function draw() {
   $('help').textContent = tips[tool] || tips[mode] || ''
   $('finish').disabled = D.draft.length < 3
   $('stats').textContent = '100 mm · ' + D.draft.length + ' taslak noktası'
-  $('live').textContent = M.nodes.length + ' düğüm · ' + M.joins.length + ' bağ'
+  if (!steps) $('live').textContent = M.nodes.length + ' düğüm · ' + M.joins.length + ' bağ'
   for (const b of document.querySelectorAll('[data-mode]'))
     b.classList.toggle('on', [tool, mode].includes(b.dataset.mode))
   $('pan').classList.toggle('on', mode === 'pan')
@@ -922,6 +934,16 @@ function table(preview = D) {
     ) + label([x + 25 * u, y + 29 * u], '100 mm')
   out += '<g pointer-events="none">'
   if (!proposal.length && preview === D) {
+    if (loadCell) {
+      const pts = mesh(pid).faces[loadCell.face].map((i) => mesh(pid).xy[i])
+      out +=
+        '<polygon data-load="1" points="' +
+        pts.join(' ') +
+        '" fill="#a82974" stroke="#a82974" fill-opacity=".72" stroke-width="' +
+        2 * u +
+        '"/>'
+      out += dot(pts[0], '#a82974', 6)
+    }
     const info = M.measurements[pid]
     for (const ring of info?.uncovered || [])
       out +=
@@ -1329,6 +1351,20 @@ $('backend').onchange = () => {
 async function frame(q, token) {
   const selected = $('backend').value
   if (selected === 'native') return native(q)
+  if (selected.startsWith('nedo')) {
+    const start = performance.now()
+    const result = await native({ ...q, solver: selected })
+    if (token === epoch) {
+      $('delta').hidden = false
+      $('delta').textContent =
+        'NeDO ' +
+        (selected === 'nedo' ? '113 574' : '76 518') +
+        ' · CPU · 8 adım · ' +
+        (performance.now() - start).toFixed(0) +
+        ' ms · temassız'
+    }
+    return result
+  }
   if (selected === 'wasm') {
     const response = await portable(q, token)
     if (token === epoch) {
@@ -1348,12 +1384,46 @@ async function frame(q, token) {
   return b
 }
 
+function clearLoad() {
+  if (loadCell) {
+    loadCell = null
+    draw()
+  }
+}
+click('strain', async () => {
+  stop()
+  clearLoad()
+  const part = mesh(pid)
+  if (!part) return
+  const xyz = M.nodes.slice(part.offset, part.offset + part.xy.length).map((n) => n.slice(0, 3))
+  const token = epoch
+  const r = await api('strain', { part, xyz })
+  if (token !== epoch || part !== mesh(pid)) return
+  loadCell = { id: pid, face: r.face }
+  $('loaded').textContent =
+    'Anlık · Δ' +
+    (r.face + 1) +
+    (r.collapsed
+      ? ' çöktü. Yerleşimi sıfırlayın.'
+      : ' · çözgü %' +
+        r.warp_pct.toFixed(2) +
+        ' · atkı %' +
+        r.weft_pct.toFixed(2) +
+        ' · kayma ' +
+        r.shear_deg.toFixed(2) +
+        '° · alan %' +
+        r.area_pct.toFixed(2) +
+        ' · ort. mutlak kenar farkı %' +
+        r.mean_abs_edge_pct.toFixed(2))
+  draw()
+})
+let steps = 0
 async function simulate(once = false) {
   if (!M.nodes.length || running) return
+  clearLoad()
   const token = ++epoch
   running = true
   $('run').textContent = 'Ⅱ Duraklat'
-  let steps = 0
   try {
     while (token === epoch) {
       const finish = grab?.released
@@ -1450,6 +1520,7 @@ click('clearPins', () =>
   }),
 )
 click('fold', () => {
+  clearLoad()
   if (!pid) return
   stop()
   const p = mesh(pid),
@@ -1586,6 +1657,7 @@ canvas.onpointerdown = (e) => {
     return
   }
   if (tool === 'pull' || tool === 'move') {
+    clearLoad()
     const pos = p.offset + i,
       v = M.nodes[pos]
     grab = { ...start, p, base: v.slice(), delta: [0, 0, 0] }

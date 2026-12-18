@@ -225,6 +225,11 @@ export class Space {
         g.computeVertexNormals()
         g.computeBoundingSphere()
       })
+      if (this.loadCell?.id === p.id) {
+        const nodes = p.faces[this.loadCell.face].map((i) => pos(i + p.offset))
+        stroke([...nodes, nodes[0]], 0xa82974, true)
+        ball(nodes[0], 0xa82974, 6)
+      }
       for (const [id, indices] of Object.entries(p.edges)) {
         const focus = p.id === selected && id === edge
         const l = stroke(

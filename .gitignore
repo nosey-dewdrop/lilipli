@@ -14,3 +14,5 @@ __pycache__/
 /.uv-cache/
 *.sqlite*
 *.lilipli.json
+
+/sdk/nedo/target/

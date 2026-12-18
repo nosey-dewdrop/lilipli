@@ -248,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
-            if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path in ('/step','/prepare') else 2097152):
+            if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path in ('/step','/prepare','/strain') else 2097152):
                 raise ValueError('İstek boyutu geçersiz.')
             if self.path=='/measure':
                 from production import measure
@@ -256,6 +256,11 @@ class Handler(BaseHTTPRequestHandler):
                 if doc['schema']!=2:raise ValueError('Atölye sürümünü seçin.')
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
+            if self.path=='/strain':
+                from dressform import strain
+                req=json.loads(self.rfile.read(size))
+                result=strain(req['part'],req['xyz'])
+                return self.send(200,json.dumps(dict(document=result),allow_nan=False).encode())
             if self.path in ('/step','/prepare'):
                 from physics import step, gap_mm, encode, samples
                 req=json.loads(self.rfile.read(size))
@@ -265,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
                     compiled=encode(req['mesh'],req['ticks'],req['mode'])
                     refs=samples(req['mesh'],req['probe']) if req.get('probe') else []
                     return self.send(200,json.dumps(dict(document=dict(data=base64.b64encode(compiled).decode(),samples=refs)),allow_nan=False).encode())
-                frame=step(req['mesh'],req['ticks'],req['mode'])
+                frame=step(req['mesh'],req['ticks'],req['mode'],req.get('solver','native'))
                 gap=gap_mm(req['mesh'],frame,req['probe']) if req.get('probe') else None
                 return self.send(200,frame.tobytes(),'application/octet-stream',gap)
             body=json.loads(self.rfile.read(size))
@@ -311,11 +316,13 @@ class Handler(BaseHTTPRequestHandler):
                 available = versions()
             else:
                 available = [n for n in versions() if read(n)['schema'] == 1]
-            ready=False
+            ready=nedo=False
             if self.path=='/studio':
                 from physics import wasm_available
+                from learned import ENGINE as nedo_engine
+                nedo=nedo_engine.is_file()
                 ready=wasm_available()
-            payload = json.dumps(dict(document=obj, versions=available, actor=PROFILE, wasm=ready,
+            payload = json.dumps(dict(document=obj, versions=available, actor=PROFILE, wasm=ready, nedo=nedo,
                                       estimate=estimate_available()), allow_nan=False).encode()
         except PermissionError as e:
             return self.send(403,json.dumps(dict(error=str(e))).encode())

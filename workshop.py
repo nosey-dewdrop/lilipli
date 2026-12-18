@@ -703,6 +703,33 @@ def join(d, ids):
     return rebind(d, old, [q])
 
 
+def subdivision(seam, lines, lengths):
+    # Both sides must retain the exact interval endpoints, order and equal
+    # arc fractions. Avoid placing a stitch almost on a control sample.
+    minimum = max(1, math.ceil(max(lengths) / 22))
+    if minimum == 1:
+        return 1
+    corners = []
+    for pid, edge, x, y in (seam["a"], seam["b"]):
+        path = lines[pid, edge]
+        for q in list(path.coords)[1:-1]:
+            fraction = (path.project(Point(q), normalized=True) - x) / (y - x)
+            if 0 < fraction < 1:
+                corners.append((fraction, abs(y - x) * path.length))
+    if not corners:
+        return minimum
+
+    def clearance(n):
+        best = 3.0
+        for f, length in corners:
+            k = round(n * f)
+            if 0 < k < n and abs(k / n - f) > 1e-8:
+                best = min(best, abs(k / n - f) * length)
+        return best
+
+    return max(range(minimum, minimum + 4), key=clearance)
+
+
 def mesh(d):
     lines, lengths, issues = validate(d)
     if d.get("draft") or d.get("regions") or d.get("pen"):
@@ -721,7 +748,7 @@ def mesh(d):
             decisions.append(
                 dict(id=s["id"], delta_mm=abs(lens[0] - lens[1]), choices=["resize", "ease"])
             )
-        n = max(1, math.ceil(max(lens) / 22))
+        n = subdivision(s, lines, lens)
         for i in range(n + 1):
             pair = []
             for pid, e, x, y in (s["a"], s["b"]):
@@ -741,9 +768,13 @@ def mesh(d):
         for e in p["edges"]:
             key = pid, e["id"]
             path = lines[key]
-            n = max(1, math.ceil(path.length / 25))
-            ts = extra[key] | {i / n for i in range(n + 1)}
-            ts.update(path.project(Point(q), normalized=True) for q in path.coords)
+            required = sorted(
+                extra[key] | {0.0, 1.0} | {path.project(Point(q), normalized=True) for q in path.coords}
+            )
+            ts = set(required)
+            for x, y in zip(required, required[1:]):
+                n = max(1, math.ceil((y - x) * path.length / 25))
+                ts.update(x + (y - x) * i / n for i in range(1, n))
             ranges[e["id"]] = []
             for t in sorted(ts):
                 if t >= 1 - 1e-9:
@@ -765,7 +796,7 @@ def mesh(d):
             [a, b]
             for a in range(int(x + step), int(u), int(step))
             for b in range(int(y + step), int(v), int(step))
-            if poly.contains(Point(a, b))
+            if poly.contains(Point(a, b)) and poly.boundary.distance(Point(a, b)) >= step * 0.22
         ]
         crease = darts(p)
         for a, tip, b in crease:
@@ -818,6 +849,10 @@ def mesh(d):
             dict(
                 id=pid,
                 xy=points,
+                grain=p["grain"],
+                mass=p["mass"],
+                stretch=p["stretch"],
+                bend=p["bend"],
                 offset=offset,
                 faces=faces,
                 edges=ranges,

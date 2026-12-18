@@ -78,10 +78,14 @@
         <select id="backend">
           <option value="native">Rust · sunucu</option>
           <option value="wasm">WASM · tarayıcı</option>
-          <option value="compare">İkisini karşılaştır</option>
+          <option value="compare">Rust ve WASM karşılaştır</option>
+          <option value="nedo">NeDO · CPU · tek kumaş</option>
+          <option value="nedo-compact">NeDO · kompakt · CPU</option>
         </select></label
       >
       <output hidden id="delta"></output>
+      <button id="strain" hidden>Dökümü ölç</button>
+      <output hidden id="loaded"></output>
       <label id="contact"><input id="self" type="checkbox" /> Sürekli öz temas · deneysel</label>
       <div id="regionBox" hidden>
         <h3>Manken üzerinde</h3>

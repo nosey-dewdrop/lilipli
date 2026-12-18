@@ -501,6 +501,13 @@ def run(page):
                 snap("restored")
             mesh, positions = tick()
             snap("computed")
+            with p.expect_response(lambda r: r.url.endswith("/strain")) as measure:
+                click("strain")
+            strain = measure.value.json()["document"]
+            measured_part = measure.value.request.post_data_json["part"]["id"]
+            assert "Dikili" in p.inner_text("#live") or alt
+            assert p.locator("[data-load]").count() == 1
+            snap("strain")
             computed_text = p.inner_text("#live")
             if "--wasm" in sys.argv:
                 p.select_option("#backend", "wasm")
@@ -585,6 +592,8 @@ def run(page):
             assert verify((result / "pattern.zip").read_bytes(), actual) == plan
             report = json.loads((result / "metrics.json").read_bytes())
             assert report["checksum"] == packet["source"]
+            actual_probe = report["simulation"]["strain"][measured_part]
+            assert all(abs(v - actual_probe[k]) < 1e-6 for k, v in strain.items())
             if not alt:
                 assert abs(report["seams"][-1]["gap_mm"] - gap(mesh, positions)) < 1e-6
             delta = np.max(
@@ -648,6 +657,39 @@ def run(page):
             click("undo")
         mode("pin")
         point(screen(-145, 203))
+        if "--learned" in sys.argv:
+            click("save")
+            download("file").rename(out / "cloth.json")
+            packet = json.loads((out / "cloth.json").read_bytes())
+            assert packet["recipe"]["panels"][0]["pins"]
+            verify(download("export").rename(out / "cloth.zip").read_bytes(), packet)
+            for backend in ["native", "nedo", "nedo-compact"]:
+                click("reset")
+                p.select_option("#backend", backend)
+                for _ in range(7):
+                    click("tick")
+                with p.expect_response(lambda r: r.url.endswith("/step")) as ev:
+                    click("tick")
+                resp = ev.value
+                assert resp.ok, resp.text()
+                p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+                assert "64 adım" in p.inner_text("#live")
+                (out / (backend + ".bin")).write_bytes(resp.body())
+                with p.expect_response(lambda r: r.url.endswith("/strain")) as data:
+                    click("strain")
+                assert p.locator("[data-load]").count() == 1
+                (out / (backend + ".json")).write_text(json.dumps(data.value.json()["document"]))
+                click("right")
+                click("right")
+                snap(backend)
+                click("home")
+            click("reset")
+            assert not p.locator("#loaded").is_visible()
+            p.check("#self")
+            click("tick", True)
+            assert "öz teması" in p.inner_text("#status")
+            assert read("ada", 1)["design"] == packet["recipe"]
+            return
         movements = []
         if "--pull" in sys.argv:
             p.check("#self")

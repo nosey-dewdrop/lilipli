@@ -264,24 +264,74 @@ def audit(flat, faces, basis, area, grain):
     det = np.linalg.det(grad)
     if not np.isfinite(grad).all() or np.min(det) <= 1e-6:
         raise ValueError("Ters veya çökmüş üçgen. Bölgeyi daraltın.")
+    metrics = np.column_stack((directional(np.linalg.inv(grad), grain), (det - 1) * 100))
+    total = float((area * det).sum() / area.sum() - 1) * 100
+    return metrics, total
+
+
+def directional(jacobian, grain):
+    """From flat grain axes to physical tangent vectors in two or three dimensions."""
     a = math.radians(grain)
     axes = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
     # Directional probes as in garment-flattening measureStretchScore,
     # expressed as a Jacobian, with the ratio reversed for cloth strain.
-    physical = axes @ np.linalg.inv(grad)
+    physical = axes @ jacobian
     lengths = np.linalg.norm(physical, axis=2)
     sine = (physical[:, 0] * physical[:, 1]).sum(axis=1) / np.prod(lengths, axis=1)
-    # Signed strain required to put the flat pattern back on the form.
-    metrics = np.column_stack(
+
+    return np.column_stack(
         (
             (lengths[:, 1] - 1) * 100,
             (lengths[:, 0] - 1) * 100,
             np.degrees(np.arcsin(np.clip(sine, -1, 1))),
-            (det - 1) * 100,
         )
     )
-    total = float((area * det).sum() / area.sum() - 1) * 100
-    return metrics, total
+
+
+def strain(part, positions):
+    """Flat to current 3D deformation. This includes actual ease and never edits the chart.
+    Report the face with largest absolute axial strain and the signed local probes."""
+    xy = np.asarray(part["xy"], dtype=float)
+    xyz = np.asarray(positions, dtype=float)
+    f = np.asarray(part["faces"])
+    if (
+        xy.ndim != 2
+        or xy.shape[1] != 2
+        or not 3 <= len(xy) <= 12000
+        or xyz.shape != (len(xy), 3)
+        or f.ndim != 2
+        or not 1 <= len(f) <= 26000
+        or f.shape[1] != 3
+        or f.dtype.kind not in "iu"
+        or f.min() < 0
+        or f.max() >= len(xy)
+        or not np.isfinite(xy).all()
+        or not np.isfinite(xyz).all()
+        or not -180 <= part["grain"] <= 180
+    ):
+        raise ValueError("Gerinim için geçersiz ağ.")
+    rest = xy[f[:, 1:]] - xy[f[:, :1]]
+    live = xyz[f[:, 1:]] - xyz[f[:, :1]]
+    if np.min(np.abs(np.linalg.det(rest))) < 1e-8:
+        raise ValueError("Sıfır alanlı kalıp üçgeni.")
+    projected = np.linalg.norm(np.cross(live[:, 0], live[:, 1]), axis=1)
+    if np.min(projected) < 1e-8:
+        return dict(face=int(np.argmin(projected)), collapsed=True)
+    probes = directional(np.linalg.solve(rest, live), part["grain"])
+    i = int(np.argmax(np.abs(probes[:, :2]).max(axis=1)))
+    edges = np.unique(np.sort(f[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    a, b = edges.T
+    changes = np.linalg.norm(xyz[b] - xyz[a], axis=1) / np.linalg.norm(xy[b] - xy[a], axis=1) - 1
+    warp, weft, shear = probes[i]
+    return dict(
+        face=i,
+        warp_pct=float(warp),
+        weft_pct=float(weft),
+        shear_deg=float(shear),
+        area_pct=float((projected[i] / abs(np.linalg.det(rest[i])) - 1) * 100),
+        mean_abs_edge_pct=float(np.abs(changes).mean() * 100),
+        max_abs_edge_pct=float(np.abs(changes).max() * 100),
+    )
 
 
 def mapping(table, points):

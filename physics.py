@@ -26,7 +26,7 @@ def encode(mesh, ticks, mode):
     if len(profile) > 64:
         raise ValueError("Profil çok uzun.")
     body = mesh.get("body")
-    if body or mode != "off":
+    if body or mode != "off" or (mesh.get("parts") and not len(profile)):
         if len(profile):
             raise ValueError("Dönel gövdede üçgen teması desteklenmiyor.")
         body = body or {}
@@ -47,12 +47,21 @@ def encode(mesh, ticks, mode):
     )
 
 
-def step(mesh, ticks=8, mode="off"):
+def step(mesh, ticks=8, mode="off", solver="native"):
+    if solver != "native":
+        import learned
+
+        if solver not in learned.MODELS:
+            raise ValueError("Bilinmeyen fizik motoru.")
     if type(ticks) != int or not 1 <= ticks <= 10000:
         raise ValueError("1–10000 adım seçin.")
     frame = dict(mesh)
     while ticks:
         batch = min(ticks, 8)
+        if solver != "native":
+            frame["nodes"] = learned.batch(frame, batch, mode, solver)
+            ticks -= batch
+            continue
         try:
             proc = subprocess.run(
                 [ENGINE, "--step"], input=encode(frame, batch, mode), capture_output=True, timeout=10

@@ -427,10 +427,16 @@ def run(page):
         if mount:
             import numpy as np
 
+            if "--wasm" in sys.argv:
+                p.select_option("#backend", "compare")
+
             def tick():
                 click("reset")
                 with p.expect_response(lambda r: r.url.endswith("/step")) as response:
                     click("tick")
+                if "--wasm" in sys.argv:
+                    print("compare", p.inner_text("#delta"))
+                    assert p.locator("#delta").is_visible() and "0.0000000 mm" in p.inner_text("#delta")
                 reply = response.value
                 assert reply.status == 200
                 req = reply.request.post_data_json
@@ -496,6 +502,24 @@ def run(page):
             mesh, positions = tick()
             snap("computed")
             computed_text = p.inner_text("#live")
+            if "--wasm" in sys.argv:
+                p.select_option("#backend", "wasm")
+                requests = []
+
+                def count(r):
+                    requests.append(r.url)
+
+                p.on("request", count)
+                p.context.set_offline(True)
+                try:
+                    for _ in range(3):
+                        click("tick")
+                    assert not requests and "WASM · 8 adım" in p.inner_text("#delta")
+                    snap("offline")
+                finally:
+                    p.context.set_offline(False)
+                    p.remove_listener("request", count)
+                p.select_option("#backend", "compare")
             click("save")
             assert version(2)
             download("journal")

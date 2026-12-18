@@ -66,32 +66,89 @@ def step(mesh, ticks=8, mode="off"):
     return frame["nodes"]
 
 
-def gap_mm(mesh, frame, pair):
-    """Mean distance between corresponding material samples, including an open seam."""
+def samples(mesh, pair):
+    """Compile material coordinates once, independent of the frame or renderer.
+    Each sample is [left index, right index, interpolation fraction]."""
     key = pair["id"]
     if key in mesh["bindings"]:
-        indices = np.asarray(mesh["bindings"][key], dtype=int)
-        if not len(indices):
-            return None
-        a, b = (frame[idx, :3] for idx in indices.T)
-    else:
-        count = pair["samples"]
-        if type(count) != int or not 2 <= count <= 12000:
-            raise ValueError("Örnek sayısı geçersiz.")
+        return [[[i, i, 0] for i in col] for col in zip(*mesh["bindings"][key])]
+    count = pair["samples"]
+    if type(count) != int or not 2 <= count <= 12000:
+        raise ValueError("Örnek sayısı geçersiz.")
 
-        def side(ref):
-            pid, edge, x, y = ref
-            part = next((p for p in mesh["parts"] if p["id"] == pid), None)
-            if part is None or edge not in part["edges"]:
-                raise ValueError("Ölçülecek kenar bulunamadı.")
-            ix = np.asarray(part["edges"][edge], dtype=int)
-            xy = np.asarray(part["xy"])[ix]
-            steps = np.linalg.norm(np.diff(xy, axis=0), axis=1)
-            d = np.r_[0, np.cumsum(steps)]
-            positions = frame[ix + part["offset"], :3]
-            return np.column_stack(
-                [np.interp(np.linspace(x, y, count) * d[-1], d, q) for q in positions.T]
-            )
+    def side(ref):
+        pid, edge, x, y = ref
+        part = next((p for p in mesh["parts"] if p["id"] == pid), None)
+        if part is None or edge not in part["edges"]:
+            raise ValueError("Ölçülecek kenar bulunamadı.")
+        ix = np.asarray(part["edges"][edge], dtype=int)
+        xy = np.asarray(part["xy"])[ix]
+        distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
+        along = np.linspace(x, y, count) * distances[-1]
+        k = np.clip(np.searchsorted(distances, along, side="right") - 1, 0, len(ix) - 2)
+        t = (along - distances[k]) / (distances[k + 1] - distances[k])
+        return [
+            [int(ix[i] + part["offset"]), int(ix[i + 1] + part["offset"]), float(w)]
+            for i, w in zip(k, t)
+        ]
 
-        a, b = side(pair["a"]), side(pair["b"])
+    return [side(pair["a"]), side(pair["b"])]
+
+
+def gap_mm(mesh, frame, pair):
+    """Mean distance between corresponding material samples, including an open seam."""
+    refs = samples(mesh, pair)
+    if not refs:
+        return None
+    a, b = (np.asarray([frame[i, :3] * (1 - w) + frame[j, :3] * w for i, j, w in side]) for side in refs)
     return float(np.mean(np.linalg.norm(a - b, axis=1)))
+
+
+def wasm_key():
+    import hashlib
+
+    digest = hashlib.sha256()
+    for path in sorted((ENGINE.parents[2] / "src").glob("*.rs")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+WASM = ENGINE.parent / "step.wasm"
+
+
+def wasm_available():
+    return (
+        WASM.is_file()
+        and WASM.with_suffix(".source").is_file()
+        and WASM.with_suffix(".source").read_text() == wasm_key()
+    )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build the optional WebAssembly solver")
+    parser.add_argument("--sysroot", type=Path, help="Alternate wasm32 standard library root")
+    args = parser.parse_args()
+    cmd = [
+        "rustc",
+        "--edition=2024",
+        "--target",
+        "wasm32-unknown-unknown",
+        "--crate-type",
+        "cdylib",
+        "-O",
+    ]
+    if args.sysroot:
+        host = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
+        triple = next(
+            s[6:]
+            for s in subprocess.check_output(["rustc", "-vV"], text=True).splitlines()
+            if s.startswith("host: ")
+        )
+        cmd += ["--sysroot", str(args.sysroot), "-C", f"linker={host}/lib/rustlib/{triple}/bin/rust-lld"]
+    WASM.parent.mkdir(exist_ok=True, parents=True)
+    tag = wasm_key()
+    subprocess.run([*cmd, str(ENGINE.parents[2] / "src/lib.rs"), "-o", WASM], check=True)
+    WASM.with_suffix(".source").write_text(tag)
+    print("WASM", WASM.stat().st_size, "bytes")

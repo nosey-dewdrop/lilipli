@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT/'target/release/lilipli'
 DATA = Path(os.environ.get('LILIPLI_HOME', ROOT/'.lilipli')).resolve()
 LOCK = threading.Lock()
-STATIC = {'/':'web/studio.html','/skirt':'web/index.html',**{
+STATIC = {'/wasm.mjs':'sdk/wasm.mjs','/frame-worker.js':'web/frame-worker.js','/':'web/studio.html','/skirt':'web/index.html',**{
     '/'+name:'web/'+name for name in ['studio.js','studio.css','space.js','vendor/three.core.min.js','vendor/three.module.min.js']},
     '/reference.js':'web/reference.js','/app.js':'web/app.js', '/style.css':'web/style.css','/view.js':'web/view.js','/surface.js':'web/surface.js'}
 
@@ -229,10 +229,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path=='/step.wasm':
+            from physics import WASM, wasm_available
+            if not wasm_available():return self.send_error(404)
+            return self.send(200,WASM.read_bytes(),'application/wasm')
         if self.path not in STATIC:
             return self.send_error(404)
         path = ROOT/STATIC[self.path]
-        self.send(200,path.read_bytes(),{'.js':'text/javascript','.css':'text/css',
+        self.send(200,path.read_bytes(),{'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css',
                                         '.html':'text/html'}[path.suffix])
 
     def do_POST(self):
@@ -244,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
-            if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path=='/step' else 2097152):
+            if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path in ('/step','/prepare') else 2097152):
                 raise ValueError('İstek boyutu geçersiz.')
             if self.path=='/measure':
                 from production import measure
@@ -252,10 +256,15 @@ class Handler(BaseHTTPRequestHandler):
                 if doc['schema']!=2:raise ValueError('Atölye sürümünü seçin.')
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
-            if self.path=='/step':
-                from physics import step, gap_mm
+            if self.path in ('/step','/prepare'):
+                from physics import step, gap_mm, encode, samples
                 req=json.loads(self.rfile.read(size))
                 if req['ticks']!=8:raise ValueError('Canlı adım sekiz olmalı.')
+                if self.path=='/prepare':
+                    import base64
+                    compiled=encode(req['mesh'],req['ticks'],req['mode'])
+                    refs=samples(req['mesh'],req['probe']) if req.get('probe') else []
+                    return self.send(200,json.dumps(dict(document=dict(data=base64.b64encode(compiled).decode(),samples=refs)),allow_nan=False).encode())
                 frame=step(req['mesh'],req['ticks'],req['mode'])
                 gap=gap_mm(req['mesh'],frame,req['probe']) if req.get('probe') else None
                 return self.send(200,frame.tobytes(),'application/octet-stream',gap)
@@ -302,7 +311,11 @@ class Handler(BaseHTTPRequestHandler):
                 available = versions()
             else:
                 available = [n for n in versions() if read(n)['schema'] == 1]
-            payload = json.dumps(dict(document=obj, versions=available, actor=PROFILE,
+            ready=False
+            if self.path=='/studio':
+                from physics import wasm_available
+                ready=wasm_available()
+            payload = json.dumps(dict(document=obj, versions=available, actor=PROFILE, wasm=ready,
                                       estimate=estimate_available()), allow_nan=False).encode()
         except PermissionError as e:
             return self.send(403,json.dumps(dict(error=str(e))).encode())

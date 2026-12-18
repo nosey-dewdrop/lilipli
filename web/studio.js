@@ -97,6 +97,7 @@ async function api(path, data = {}, binary = false) {
   if (!r.ok) throw Error((await r.json()).error)
   if (binary) return r.blob()
   const result = await r.json()
+  if (path === 'studio') $('portable').hidden = !result.wasm
   if (['studio', 'commit', 'remix', 'convert'].includes(path)) {
     versions = result.versions
     actor = result.actor
@@ -177,6 +178,7 @@ const batch = () => (dirty ? journal : lastBatch)
 let extension = null
 async function rebuild(d, op = null, history = true, prepared = null) {
   stop()
+  $('delta').hidden = true
   const result = prepared || (await api('build', { design: d, op }))
   extension = null
   proposal = result.proposal || []
@@ -1253,6 +1255,99 @@ for (const id of ['cut', 'cutsew'])
     await rebuild(d, { kind: 'cut', panel: D.trace.id, points: D.trace.points, sew: id === 'cutsew' })
   })
 
+// Only topology changes require the Python compiler. A cached step runs
+// entirely in a worker, with the current Verlet state and pin overrides.
+let worker,
+  cached,
+  counter = 0
+const waiting = new Map()
+function closeWorker() {
+  worker?.terminate()
+  worker = cached = null
+  for (const entry of waiting.values()) entry.reject(Error('WASM çalışması durdu.'))
+  waiting.clear()
+}
+async function portable(q, token) {
+  const { mesh, probe, mode } = q
+  const nodes = Float64Array.from(mesh.nodes.flat())
+  let send = null
+  if (!cached || cached.mesh !== mesh || cached.probe !== probe || cached.mode !== mode) {
+    const { data, samples } = await api('prepare', q)
+    if (token !== epoch) throw Error('Eski çerçeve')
+    send = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    cached = { mesh, probe, mode, samples }
+  }
+  if (!worker) {
+    worker = new Worker('/frame-worker.js', { type: 'module' })
+    worker.onerror = closeWorker
+    worker.onmessage = ({ data }) => {
+      const entry = waiting.get(data.id)
+      if (!entry) return
+      waiting.delete(data.id)
+      if (data.error) entry.reject(Error(data.error))
+      else entry.resolve(data)
+    }
+  }
+  const { samples } = cached
+  const { result: arr, ms } = await new Promise((resolve, reject) => {
+    const id = ++counter
+    const end = setTimeout(closeWorker, 12000)
+    waiting.set(id, {
+      resolve: (x) => {
+        clearTimeout(end)
+        resolve(x)
+      },
+      reject: (e) => {
+        clearTimeout(end)
+        reject(e)
+      },
+    })
+    worker.postMessage({ id, frame: send, nodes }, send ? [send.buffer, nodes.buffer] : [nodes.buffer])
+  })
+  const read = ([a, b, t], axis) => arr[a * 8 + axis] * (1 - t) + arr[b * 8 + axis] * t
+  const measured = samples.length
+    ? samples[0].reduce(
+        (total, ref, i) => total + Math.hypot(...[0, 1, 2].map((j) => read(ref, j) - read(samples[1][i], j))),
+        0,
+      ) / samples[0].length
+    : null
+  return { arr, measured, ms }
+}
+async function native(q) {
+  const r = await fetch('/step', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(q),
+  })
+  if (!r.ok) throw Error((await r.json()).error)
+  return { arr: new Float64Array(await r.arrayBuffer()), measured: r.headers.get('Lilipli-Gap-MM') }
+}
+$('backend').onchange = () => {
+  stop()
+  $('delta').hidden = true
+}
+async function frame(q, token) {
+  const selected = $('backend').value
+  if (selected === 'native') return native(q)
+  if (selected === 'wasm') {
+    const response = await portable(q, token)
+    if (token === epoch) {
+      $('delta').hidden = false
+      $('delta').textContent = 'WASM · 8 adım · ' + response.ms.toFixed(2) + ' ms'
+    }
+    return response
+  }
+  const [a, b] = await Promise.all([native(q), portable(q, token)])
+  if (token !== epoch) throw Error('Eski çerçeve')
+  const delta = a.arr.reduce((max, x, i) => (i % 8 < 3 ? Math.max(max, Math.abs(x - b.arr[i])) : max), 0)
+  const gap = Math.abs(Number(a.measured) - Number(b.measured))
+  $('delta').hidden = false
+  $('delta').textContent = 'Rust / WASM · en büyük koordinat farkı ' + delta.toFixed(7) + ' mm'
+  if (a.arr.length !== b.arr.length || !Number.isFinite(delta + gap) || delta > 1e-6 || gap > 1e-6)
+    throw Error('Motorlar ayrıştı. Yerleşimi sıfırlayın.')
+  return b
+}
+
 async function simulate(once = false) {
   if (!M.nodes.length || running) return
   const token = ++epoch
@@ -1264,18 +1359,10 @@ async function simulate(once = false) {
       const finish = grab?.released
       const held = grab?.held
       const prior = held != null ? M.nodes[held].slice(0, 3) : null
-      const r = await fetch('/step', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mesh: M,
-          probe,
-          ticks: 8,
-          mode: $('self').checked && !M.profile.length ? 'continuous' : 'off',
-        }),
-      })
-      if (!r.ok) throw Error((await r.json()).error)
-      const arr = new Float64Array(await r.arrayBuffer())
+      const { arr, measured } = await frame(
+        { mesh: M, probe, ticks: 8, mode: $('self').checked && !M.profile.length ? 'continuous' : 'off' },
+        token,
+      )
       if (token !== epoch) return
       if (arr.length !== M.nodes.length * 8) throw Error('Fizik çıktısı eksik.')
       M.nodes.forEach((v, i) => {
@@ -1286,7 +1373,6 @@ async function simulate(once = false) {
         release(grab)
         grab = null
       }
-      const measured = r.headers.get('Lilipli-Gap-MM')
       steps += 8
       const gap = M.joins.reduce(
         (s, [a, b]) => s + Math.hypot(...M.nodes[a].slice(0, 3).map((x, i) => x - M.nodes[b][i])),

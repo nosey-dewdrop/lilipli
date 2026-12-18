@@ -1,6 +1,6 @@
 """Replay a local editable design. The CLI and editor share workshop.operate and physics.step."""
 
-import argparse, json, sys, tempfile
+import argparse, hashlib, json, sys, tempfile
 from pathlib import Path
 import design, workshop, physics, production
 
@@ -96,7 +96,9 @@ def export(state, dest, ticks=8, mode="off"):
         pair["gap_mm"] = physics.gap_mm(m, positions, pair)
     blob = production.package(state["document"])
     production.measure(blob, state["document"])
+    initial = physics.encode(m, min(8, ticks), mode)
     frame = dict(
+        initial=dict(sha256=hashlib.sha256(initial).hexdigest(), ticks=min(8, ticks), bytes=len(initial)),
         version=metrics["version"],
         checksum=metrics["checksum"],
         nodes=positions.tolist(),
@@ -113,6 +115,7 @@ def export(state, dest, ticks=8, mode="off"):
                 json.dumps(value, ensure_ascii=False, allow_nan=False)
             )
         (folder / "pattern.zip").write_bytes(blob)
+        (folder / "step.bin").write_bytes(initial)
         folder.rename(dest)
     return metrics
 

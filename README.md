@@ -1,6 +1,39 @@
 # Lilipli
 
-## Wander · yüzey deneyi
+## Wander · atölye ve bağımsız montaj
+
+[Kesintisiz kayıt · 74 sn](examples/assembly/workshop.mp4) · [Hızlı kat karşılaştırması](examples/assembly/fastfold.png) · [Ölçümler ve kaynaklar · TXT](reports/lilipli-2026-12-17_16-25-43.txt)
+
+[Ön çalışma](examples/assembly/result.json) / [ZIP](examples/assembly/result.zip) · [İzinli kopya](examples/assembly/remix.json) / [ZIP](examples/assembly/remix.zip) · [Sırt](examples/assembly/back.json) / [ZIP](examples/assembly/back.zip) · [Mankensiz kısmi dikiş](examples/assembly/partial.json) / [ZIP](examples/assembly/partial.zip)
+
+**Damla’nın Wander kabulü** · Kendi çizimini düzenle, aynı sürümden ölçülü kalıp al ve aynı işlemleri tarayıcısız tekrarla. Web atölyesi teknik prototip. Ürün, görsel tasarım ve platform seçimi açık. Deneysel öz temas isteğe bağlı.
+
+```sh
+./setup-export
+cargo build --offline --locked --release
+.venv/bin/python assembly.py examples/assembly/start.json --ops examples/assembly/operations.json --contact continuous --steps 8 --out tekrar
+./launch --actor ada --port 8765
+```
+
+[Atölyede](http://127.0.0.1:8765/) çizimini kaydet ve **Tasarımı indir** ile başlangıç JSON’unu al. Kenara mm uygula, **Sök → Dik** ile aynı aralıkları bağla. **Sürekli öz temas → Yerleşim → 8 adım** ile son çiftin açıklığını ölç. **Sürüm kaydet → İşlemleri indir** ile günlüğü al. Desteklenmeyen serbest düzenleme günlüğü kapatır. Bu durumda yeni başlangıç kaydet. JSON ve günlük birlikte gerekir. CLI yeni klasöre `design.json`, `metrics.json`, `frame.json` ve `pattern.zip` yazar. **Aç · JSON / ZIP** ile önce tasarımı, ardından eşleşen paketi seç.
+
+**Çağrı yolu** · [Tarayıcı](web/studio.js) → [yerel API](app.py) ve [Python CLI/SDK](assembly.py) → [işlemler ve ağ](workshop.py) → [güncel yüzey ölçümü](dressform.py) → [ortak adım](physics.py) → [Rust](src/contact.rs). [Sürüm](design.py), [yerel izin](network.py) ve [üretim](production.py) aynı belgeyi okur. Birim mm. Eski Swift/C ve WASM girişleri etek örneğini kapsar.
+
+**Doğrulama** · [428c668](https://github.com/nosey-dewdrop/lilipli/commit/428c668e845941768d5158a24226d2c037f997da) ile [atölye testi](tests/atelier.py) ve CLI iki yüzeyde aynı belge ve 8 adım sonunda 0 mm düğüm farkı verdi. Ön çalışmada 23 → 28 bağ, aynı aralıkta 6,63 → 0,13 mm açıklık. [Hızlı kat testi](tests/fastfold.py) iki geçişi de durdurdu. [Ham sonuç](examples/assembly/fastfold.json).
+
+**İlk açık iş** · Düzenlemeyle üçgen eşlemesinden çıkan malzemeyi kullanıcı onayıyla yüzeye yeniden bağla. **Yeniden ölç** düz ölçüleri ve eşli alanı hesaplar. Ön çalışmada 480,31 mm², sırtta 2,27 mm² için gerinim bilinmiyor. Fiziksel prova yapılmadı.
+
+```sh
+# Aşağıdaki tarayıcı komutları için requirements-test.txt ve Chromium gerekir.
+.venv/bin/python tests/assembly.py
+.venv/bin/python tests/fastfold.py --svg kat.svg
+.venv/bin/python tests/atelier.py on --form --assembly --video
+.venv/bin/python tests/atelier.py sirt --form --assembly --alt
+.venv/bin/python tests/atelier.py aralik --partial
+.venv/bin/python tests/atelier.py cekis --pull
+```
+
+## Önceki Wander · yüzey deneyi
 
 [Ölçümler, kaynaklar ve tekrar komutları · TXT](reports/lilipli-2026-12-17_15-52-40.txt)
 
@@ -16,7 +49,7 @@
 
 **Temiz tekrar** · Motor [25a8ce5](https://github.com/nosey-dewdrop/lilipli/commit/25a8ce5e32cbd23de7c3388ced5c3c2494cc9526), örnekler `8d9760d`. [Tarayıcı sınaması](tests/atelier.py) boş başladı ve ayrı profilde SVG’den 156,004 ve 98,006 mm okudu. Ön çizimde aynı yerde mutlak çözgü hatası %20,26’dan %5,08’e indi. Deney bütçesi ön için ±%11 ve 9°, sırt için ±%6 ve 6°. Değerler kullanıcı ayarıdır. İşaretler ilk açınımı ölçer. Sonraki kalıp düzenlemeleri ve fiziksel uyum için yeni ölçüm gerekir.
 
-**İlk açık iş** · Ayrık öz temasın hızlı katlarda kenar geçişlerini kaçırabildiği durumları sürekli çarpışma deneyiyle sınamak. Tek periyodu saran bölgeler bölünmeli. [Dokunma](tests/touch.py) Chromium benzetimi. Apple cihazı ve dikim provası açık.
+**O turdaki açık iş** · Ayrık öz temasın hızlı katlarda kenar geçişlerini kaçırabildiği durumları sürekli çarpışma deneyiyle sınamak. Tek periyodu saran bölgeler bölünmeli. [Dokunma](tests/touch.py) Chromium benzetimi. Apple cihazı ve dikim provası açık.
 
 ```sh
 # Atölye sunucusundan bağımsız, kurulum sonrası

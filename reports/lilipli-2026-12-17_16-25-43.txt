@@ -1,0 +1,119 @@
+Lilipli / Astra · Wander · 17 Aralık 2026
+Atölye ve bağımsız montaj
+
+Kesintisiz ekran kaydı · MP4 · 73,72 sn
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/workshop.mp4
+Ön çalışma v2
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/result.json
+Ön kalıp
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/result.zip
+İzinli kopya
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/remix.json
+Kopya kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/remix.zip
+Sırt v2
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/back.json
+Sırt kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/back.zip
+Kısmi dikiş v2
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/partial.json
+Kısmi dikiş kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/partial.zip
+Hızlı kat grafiği
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/fastfold.png
+Ham temas ölçümleri
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/fastfold.json
+Başlangıç v1
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/start.json
+Montaj günlüğü
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/operations.json
+Sırt başlangıcı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/back-start.json
+Sırt işlemleri
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/back-ops.json
+Mankensiz başlangıç
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/partial-start.json
+Kısmi dikiş işlemleri
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/0d13c66ff19e72e3bb40d3578af459af64560850/examples/assembly/partial-ops.json
+
+Bugün kendi çiziminde bir dikişi söküp aynı kenar aralıklarına yeniden dikebilir, açıklığı okuyabilir ve başlangıç belgesi ile işlem günlüğünden aynı sonucu terminalde üretebilirsin. İki yüzeyde tarayıcı ve terminal aynı sürüm özetini verdi. Sekiz fizik adımından sonra en büyük düğüm koordinatı farkı 0 mm çıktı.
+
+Doğrulanan motor ve atölye
+https://github.com/nosey-dewdrop/lilipli/commit/428c668e845941768d5158a24226d2c037f997da
+Kanıt sürümü 0d13c66ff19e72e3bb40d3578af459af64560850. GitHub’dan geri indirilen 17 dosya yerel dosyalarla bayt bayt eşleşti. İndirilen başlangıç ve günlük başka bir çalışma dizininde aynı sonucu verdi.
+
+Çalıştırma
+
+Depo kökünde Python 3.12 ve Rust ile
+./setup-export
+cargo build --offline --locked --release
+.venv/bin/python assembly.py examples/assembly/start.json --ops examples/assembly/operations.json --contact continuous --steps 8 --out tekrar
+./launch --actor ada --port 8765
+
+Atölye yalnız sunucunun 127.0.0.1 adresinde çalışır. Kendi bilgisayarından bağlanmak için mevcut SSH bağlantına -L 8765:127.0.0.1:8765 ekle. Tarayıcıda http://127.0.0.1:8765/ aç. Bu bağlantı tünel ve çalışan sunucu gerektirir. Kontrolden sonra deneme sunucularını kapattım.
+
+Kendi çalışmanda çizimi kaydet, Tasarımı indir ile başlangıç JSON’unu al. Kenara mm uygula, Sök ve ardından Dik düğmelerine bas. Her durumda Sürekli öz temas, Yerleşim ve 8 adım ile aynı şartlarda ölç. Sürüm kaydet ve İşlemleri indir ile günlüğü al. Desteklenmeyen serbest düzenlemelerde günlük kapanır. Bu durumda yeni bir başlangıç kaydet. İşlem dosyasını oturumu kapatmadan indir. Çalışmayı geri açmak için Aç · JSON / ZIP ile önce JSON’u, ardından aynı sürümün ZIP’ini seç.
+
+Bağımsız kullanımda her seferinde yeni bir çıktı dizini seç. tekrar/design.json düzenlenebilir belge, metrics.json kenar uzunlukları, ölçüm durumu, dikiş yönleri ve fizik bağları, frame.json geçici düğümler, pattern.zip ölçülü kalıptır. --out olmadan komut yalnız doğrulayıp ölçer.
+
+.venv/bin/python assembly.py examples/assembly/back-start.json --ops examples/assembly/back-ops.json --contact continuous --steps 8 --out sirt
+.venv/bin/python assembly.py examples/assembly/partial-start.json --ops examples/assembly/partial-ops.json --out aralik
+.venv/bin/python tests/assembly.py
+.venv/bin/python tests/fastfold.py --svg kat.svg
+
+Python’dan aynı çekirdeği çağırmak için
+from pathlib import Path
+import json, assembly
+r = Path("examples/assembly")
+state = assembly.replay(json.loads((r/"start.json").read_bytes()), json.loads((r/"operations.json").read_bytes()))
+a = assembly.inspect(state)
+print(a["version"], len(a["pieces"]), len(a["seams"]), a["checksum"], a["issues"])
+
+Beklenen sonuç
+2 4 5 7c79605d2d317ea02387641bf4bc6d98f71acf04e874d89efe7a81225c28e0e3 []
+
+Çağrılar ve ölçümler
+
+• web/studio.js → app.py ve assembly.replay → workshop.operate. Kimlikli resize, notch, cut, place, unsew, sew, ease ve join işlemleri millimetre cinsinden çalışır. Tarayıcı başlangıç ve işlem dosyalarını üretir. Aynı işlem dizisi aynı alt kimlikleri üretir. Kayıt sonrası alınan günlük hedef sürümü ve özetini de doğrular. Yanlış kaynak, geçersiz aralık, silinmiş kenar, yinelenen sökme ve negatif uzunluk reddedildi. Karar bekleyen dikiş için metrics.decisions içinde kimlik, fark ve resize/ease seçenekleri döner. 1 mm üzerindeki farkta kullanıcı kararı olmadan paket çıkmaz.
+
+• Sıfırdan çizilen ön yüzeyde 3 parça ve 2 dikişten 4 parça ve 5 dikişe geçildi. K3 yaklaşık 144,34 mm iken 149 mm yapıldı. 60 mm derinlik yerleşiminde kesik kenarın aynı beş malzeme noktasında ortalama açıklık 8 adımda sökükken 6,6322 mm, dikiliyken 0,1281 mm oldu. Ağ 23 bağdan 28’e çıktı. Bağımsız ölçüm yeniden örneklenen sınırda aynı malzeme konumlarını buldu. İlk 32 mm denemesi 2,51 ve 0,14 mm vermişti. Görülebilir farkı büyütmek için yerleşimi değiştirdim. İki durumun karşılaştırmasında yerleşim sabit tutuldu.
+
+• Ayrı boş belgede Anny sırt kesitine tek parça çizildi. Sırtın ilk kenarı 92 mm, yerel kopyada 104 mm oldu. Mankensiz üçüncü çizimde tek kenarın %10–50 ve %50–90 aralıkları iki parçaya %90–10 yönünde bağlandı. Her iki 12 mm fark için Yedir seçildi. Kesimden sonra üç dikiş, çentik ve 15 bağ doğrulandı.
+
+• dressform.current her düzenlemede düz alanı ve çevreyi ölçer. Yüzey üçgenlerini güncel konturla keser, verilen bolluğu ayırır. Eşlenmiş bölgede çözgü, atkı, kayma ve alan sapmasını hesaplar. Yeniden ölç sonucunda ön çalışmada 480,31 mm² ve sırtta 2,27 mm² kayıtlı eşlemenin dışında kaldı. Bu alanın gerinimi bilinmiyor. Pens ve güvenilir karşılığı olmayan birleşimlerde düz ölçü korunur. Atölyede ilk açınımın raporu güncel gerinim olarak kullanılmaz.
+
+• physics.step ve Rust --step aynı ağ, yönlü bağ ve malzeme verisini kullanır. src/cloth.rs ile src/contact.rs içinde hareket boyunca köşe–üçgen ve kenar–kenar araması var. 1/240 saniyede 16 mm harekette iki ayrı testte toplam 2 geçişten 0’a inildi. Minimum aralıklar 0 → 2,000 mm ve 0 → 2,059 mm. Bağımsız 4.097 zaman örneğinin hızdan hesaplanan belirsizliği en çok 0,002 mm. 11 çağrının medyanı sırasıyla 1,663 → 1,590 ms ve 1,636 → 1,649 ms. Süre Python aktarımı ve Rust süreç açılışını içerir. Küçük farklardan hız üstünlüğü çıkarmıyorum.
+
+• Bağlı U katında izlenen noktanın yüksekliği −8 → +2,55 mm, tutulan üçgenin karşı yüzeye göre açıklığı −8 → +2,02 mm oldu. Yavaş kat, ayrık hareket ve bağlı komşu kontrolleri geçti. Tarayıcıdaki tek hızlı çekişte 171,90 mm son hareket Rust yoluna ulaştı. Gövde temasını ayrı sınamak için serbest düğümler 16 mm içeri taşındı. Sekiz adım sonunda Z ışını örneklerinde içeride kalan sayı ön çalışmada 1191/1508 → 0/1508, sırtta 917/920 → 0/920 oldu. Bunlar örneklenmiş sonuçlardır. Yoğun çoklu katlarda tüm kesişmeleri önleme garantisi yok.
+
+• design.py, network.py ve production.py üzerinden kaydetme, süreç kapatıp açma, yerel Keşfet, izinli kopya ve yeniden üretim sınandı. Kaynak değişmedi. Özel taslağın önizlemesi, indirmesi ve kopyası ile izinsiz gönderinin kopyası HTTP 403 aldı. Farklı sürümün paketi reddedildi. SVG dikiş çizgisi kimlikle okununca ön kaynak 149,000004 mm, kopya 160,999973 mm, sırt 91,999972 mm bulundu. Seçili sürümün JSON ve ZIP’leri eşleşti. SVG, DXF, A4 ve A0 PDF’leri tekrar okundu. Testler dikiş ve kesim geometrisi, pay, etiket, çentik, iplik yönü, cetvel ve sayfa ölçülerini kontrol ediyor. Pens ve kat işaretleri ayrı uygun girdilerde sınandı. SVG’de 4 ondalık yuvarlaması için 0,0001 mm, PDF’de koordinat ve sayfa dönüşümü için 0,001 mm, ortak fizik çerçevesinde sayısal fark için 0,000001 mm tolerans kullanıldı. Fiziksel baskı, dikim ve beden uyumu sınanmadı.
+
+Kaynak ve model durumu
+
+Dışarıdan yeni uygulama kodu, model ağırlığı veya veri seti eklemedim. Mevcut NumPy, Shapely, ezdxf, ReportLab ve Rust çözücüsünü kullandım. FashionCraft ve GarmentCode’da kesim ve yön işlemleri incelendi. Lilipli’nin mevcut aralık aktarımı korundu. Garment Flattening yön ölçümünden gelen mevcut yöntem ve licenses/garment-flattening.txt korunuyor. Hazır Anny 0.6.2 kesitleri kullanıldı. Kaynak ve koşullar licenses/anny.txt içinde. Bu turda öğrenilmiş giysi modeli çalışmadı.
+
+https://github.com/opopina/fashioncraft/blob/6742fd25af68dc2ef1e5a7307729f13c4b6e6871/src/authoring/sewn_edit.rs
+https://github.com/maria-korosteleva/GarmentCode/blob/d449629979028123a5c4dc9e732a2ec19b7fce31/pygarment/garmentcode/interface.py
+https://github.com/CorentinDumery/garment-flattening/blob/594cb51bd860de8363782fb7c9ee57a5150e3bee/src/param/metrics.cpp
+
+IPC Toolkit 1.6.2 AdditiveCCD ve TightInclusionCCD bağımsız kontrol olarak iki hareketi de önce çarpışma, düzeltmeden sonra geçiş yok şeklinde sınıfladı. Rust’ta ayırıcı düzlem hız sınırı ile bağımsız uygulama kullanıldı. IPC yalnız isteğe bağlı kontrol ortamında. Tekrar için ipctk==1.6.2 ve scipy==1.18.1 erişilebilen Python ortamında tests/fastfold.py --ipc çalıştırılabilir.
+https://github.com/ipc-sim/ipc-toolkit/blob/084f918b04bf48ae4e4980ccb8213e8bd76a2394/src/ipc/ccd/additive_ccd.cpp
+https://github.com/Continuous-Collision-Detection/Tight-Inclusion/tree/ad973f2f7c8c1eedede754cd8b57e474fbed6d20
+
+ClothTransformer’ın açık ct-no-ccd-preview.pt kontrol noktasında CCD ayrı bir son işlem. Referans CUDA kurulumu ve hareket dizisi bu Mac’teki düzenlenebilir tek adımı karşılamıyor. Ağırlık listesi ve ct/ccd/fast.py incelendi, çıkarım yapılmadı. Önceki HOOD, ContourCraft, SwiftTailor, DressCode ve ChatGarment değerlendirmesini değiştirecek bir gereksinim çıkmadı. Stitchu kullanılmadı.
+https://github.com/YuCrazing/ClothTransformer/tree/678d74b90de1455981d428ef9999d8e6f510983e
+https://huggingface.co/YuCrazing/ClothTransformer-checkpoint/tree/cdcab70e12a57c61dee690babcdfc94374e192aa
+
+Tekrar ve sınırlar
+
+Tarayıcı sınaması için requirements-test.txt ve Chromium kullanılır. Her komuta ayrı, boş bir hedef adı ver.
+.venv/bin/python tests/atelier.py on --form --assembly --video
+.venv/bin/python tests/atelier.py baska --form --assembly --alt
+.venv/bin/python tests/atelier.py kismi --partial
+.venv/bin/python tests/atelier.py cekis --pull
+.venv/bin/python tests/atelier.py acilar --views
+.venv/bin/python tests/touch.py dokunma
+
+Video, Playwright’ın normal atölye kontrollerini kullandığı tek tarayıcı kaydı. 1.843 karenin tamamı MP4 dönüşümünde tekrar çözüldü. Terminal çıktısı ayrıca karşılaştırıldı. Mac’te yerel Python 3.12, Rust ve Chromium çalıştı. 390×844 ve 1024×768 dokunma benzetimleri geçti. Swift/C ve Node WASM kontrolleri eski etek girişlerine ait. Yeni montaj için Python ve yerel Rust süreci gerekli. iPhone, iPad, Apple Pencil, çevrimiçi hesap ve fiziksel prova doğrulanmadı.
+
+Wander sürüyor. Sıradaki iş, eşleme dışındaki yeni kumaşı kullanıcının onayıyla mankene yeniden bağlayıp gerinimi ölçmek. Ürün ve arayüz kararları Damla ile Claude’a, Wander’dan çıkış Damla’ya ait.

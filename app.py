@@ -242,7 +242,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         host = self.headers.get('Host','')
         port = self.server.server_port
-        if host not in (f'localhost:{port}',f'127.0.0.1:{port}') or \
+        accepted = {f'localhost:{port}', f'127.0.0.1:{port}'}
+        # ssh forwards the browser's original host and port, including the origin.
+        if self.server.tunnel_port:
+            accepted.add(f'127.0.0.1:{self.server.tunnel_port}')
+        if host not in accepted or \
            self.headers.get('Origin') not in (None,'http://'+host) or \
            self.headers.get_content_type() != ('application/octet-stream' if self.path=='/measure' else 'application/json'):
             return self.send_error(403)
@@ -336,8 +340,11 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     args = argparse.ArgumentParser()
     args.add_argument('--port',type=int,default=8765)
+    args.add_argument('--tunnel-port', type=int, help='local ssh port on 127.0.0.1')
     args.add_argument('--actor',help='local test profile, e.g. ada or deniz')
     config=args.parse_args()
+    if config.tunnel_port is not None and not 1 <= config.tunnel_port <= 65535:
+        args.error('choose a tunnel port between 1 and 65535')
     port=config.port
     if config.actor:
         PROFILE=account(config.actor)
@@ -345,6 +352,7 @@ if __name__=='__main__':
         DATA=DATA/'profiles'/PROFILE
     DATA.mkdir(parents=True,exist_ok=True)
     server = ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    server.tunnel_port = config.tunnel_port
     print(f'lilipli · http://127.0.0.1:{server.server_port}',flush=True)
     try:
         server.serve_forever()

@@ -42,3 +42,38 @@ export async function createStepper(bytes) {
     return new Float64Array(memory.buffer.slice(ptr, ptr + length))
   }
 }
+
+// A caller supplies the source digest from the selected editable design.
+// Validate before running. Keep a private topology and advance in 8-tick batches.
+export async function openFrame(solve, source, manifest, input) {
+  const frame = Uint8Array.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input)
+  const { initial, solver, unit, checksum, ticks } = manifest
+  if (
+    frame.length < 32 ||
+    frame.length > 6000000 ||
+    solver !== 'native' ||
+    unit !== 'mm' ||
+    typeof source !== 'string' ||
+    source !== checksum ||
+    !Number.isInteger(ticks) ||
+    ticks < 1 ||
+    ticks > 10000 ||
+    initial?.bytes !== frame.length ||
+    initial.ticks !== Math.min(ticks, 8)
+  )
+    throw new RangeError('Kare seçili sürümle uyuşmuyor')
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', frame))
+  if (Array.from(hash, (v) => v.toString(16).padStart(2, '0')).join('') !== initial.sha256)
+    throw new RangeError('Kare özeti uyuşmuyor')
+  let rows
+  return (count = ticks) => {
+    if (!Number.isInteger(count) || count < 1 || count > 10000) throw new RangeError('Adım sayısı geçersiz')
+    let pending = rows
+    for (let i = 0; i < count; i += 8) {
+      new DataView(frame.buffer).setFloat64(24, Math.min(8, count - i), true)
+      pending = solve(frame, pending)
+    }
+    rows = pending
+    return rows.slice()
+  }
+}

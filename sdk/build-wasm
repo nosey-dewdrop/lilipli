@@ -1,0 +1,29 @@
+#!/bin/bash
+# Optional workshop physics. Use an installed target when possible. Otherwise
+# fetch only the matching release component into the ignored build tree.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+py=.venv/bin/python
+target=wasm32-unknown-unknown
+if [ -d "$(rustc --target "$target" --print target-libdir)" ]; then
+  exec "$py" physics.py
+fi
+version=$(rustc --version | cut -d' ' -f2)
+if [ "$version" != 1.100.1 ]; then
+  echo "Install the $target target for rustc $version or pass a matching sysroot to physics.py." >&2
+  exit 2
+fi
+name=rust-std-$version-$target
+mkdir -p target/components
+archive=target/components/$name.tar.xz
+hash=8021de8ffd8f11cd1f745fc9ea3cb3f48f6f4de453684aea7fd6e6d75c37a1f1
+verify() { printf '%s  %s\n' "$hash" "$1" | shasum -a 256 -c -; }
+if [ ! -f "$archive" ] || ! verify "$archive"; then
+  temp=$(mktemp target/components/download.XXXXXX)
+  curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error \
+    --max-time 240 "https://static.rust-lang.org/dist/$name.tar.xz" -o "$temp"
+  verify "$temp"
+  mv "$temp" "$archive"
+fi
+tar -xJf "$archive" -C target/components "$name/rust-std-$target"
+exec "$py" physics.py --sysroot "target/components/$name/rust-std-$target"

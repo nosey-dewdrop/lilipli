@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { createStepper } from '../sdk/wasm.mjs'
+import { createStepper, openFrame } from '../sdk/wasm.mjs'
 
 const [dir, swift] = process.argv.slice(2)
 const bin = fileURLToPath(new URL('../target/release/', import.meta.url))
@@ -46,6 +46,24 @@ for (let remaining = frame.ticks; remaining > 0; remaining -= 8) {
   nodes = next
 }
 compare(nodes, frame.nodes.flat())
+const source = JSON.parse(readFileSync(dir + '/design.json')).source
+const advance = await openFrame(solve, source, frame, data)
+assert.throws(() => advance(0))
+compare(advance(), nodes)
+const corrupted = Buffer.from(data)
+corrupted[72] ^= 1
+for (const [digest, input] of [
+  [source, corrupted],
+  [source + 'x', data],
+]) {
+  await assert.rejects(openFrame(solve, digest, frame, input))
+  if (swift) assert.equal(spawnSync(swift, [dir + '/frame.json', digest], { input }).status, 2)
+}
+if (swift) {
+  const res = spawnSync(swift, [dir + '/frame.json', source], { input: data })
+  assert.equal(res.status, 0)
+  compare(new Float64Array(Uint8Array.from(res.stdout).buffer), nodes)
+}
 const {
   instance: { exports: api },
 } = await WebAssembly.instantiate(wasm)

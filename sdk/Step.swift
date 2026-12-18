@@ -1,20 +1,26 @@
-// Local Swift smoke client. Copy the borrowed buffer before any further calls.
 import Foundation
+import LilipliCloth
 
-enum FrameError: Error { case invalidInput, rejected }
-func step(_ input: Data) throws -> Data {
-    guard let ptr = lilipli_frame_buffer(input.count) else { throw FrameError.invalidInput }
-    input.copyBytes(to: ptr, count: input.count)
-    let size = lilipli_frame_solve()
-    guard size > 0, size % 64 == 0 else { throw FrameError.rejected }
-    return Data(bytes: ptr, count: size)
-}
-
-let bytes = FileHandle.standardInput.readDataToEndOfFile()
-do {
-    let output = try step(bytes)
-    FileHandle.standardOutput.write(output)
-} catch {
-    FileHandle.standardError.write(Data("Invalid physics frame\n".utf8))
-    exit(2)
+@main
+struct Step {
+    static func main() {
+        do {
+            let input = FileHandle.standardInput.readDataToEndOfFile()
+            let args = CommandLine.arguments
+            let output: Data
+            if args.count == 3 {
+                let info = try Data(contentsOf: URL(fileURLWithPath: args[1]))
+                var frame = try ClothFrame(source: args[2], manifest: info, input: input)
+                output = try frame.advance(frame.ticks)
+            } else if args.count == 1 {
+                output = try ClothFrame.solve(input)
+            } else {
+                throw ClothFrame.Failure.incompatible
+            }
+            FileHandle.standardOutput.write(output)
+        } catch {
+            FileHandle.standardError.write(Data("Invalid physics frame\n".utf8))
+            exit(2)
+        }
+    }
 }

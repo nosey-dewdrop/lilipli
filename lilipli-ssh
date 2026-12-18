@@ -1,0 +1,120 @@
+#!/bin/bash
+# macOS client only. Install as ~/.ssh/lilipli-wander/connect with mode 700.
+# This terminal connector does not modify the SSH daemon or ~/.ssh/config.
+set +x
+set -eu
+umask 077
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
+base="$HOME/.ssh/lilipli-wander"
+target="$base/target"
+service='Lilipli Wander SSH'
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+# Only return a password to our direct OpenSSH caller, once per attempt.
+if [[ -n ${LILIPLI_ASK_DIR:-} ]]; then
+  [[ "$(/bin/ps -p "$PPID" -o comm= | /usr/bin/awk -F/ '{print $NF}')" == ssh ]] || exit 1
+  [[ ! -t 1 && -n ${LILIPLI_ACCOUNT:-} && $# == 1 ]] || exit 1
+  case "$1" in
+    *"password: "|*"Password: "|*"Password:"|*"password:") ;;
+    *) exit 1 ;;
+  esac
+  mkdir "$LILIPLI_ASK_DIR/asked" || exit 1
+  exec /usr/bin/security find-generic-password -s "$service" -a "$LILIPLI_ACCOUNT" -w
+fi
+
+[[ -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || fail 'Bu komut kendi Mac’inin yerel Terminal’inde çalışır.'
+[[ "$0" == "$base/connect" && -x "$0" ]] || fail 'Kurulum yolunu kontrol et.'
+[[ -t 0 ]] || fail 'Terminal gerekli.'
+case "${1:-}" in
+  ''|--change|--forget) ;;
+  *) fail 'connect [--change | --forget]' ;;
+esac
+work=$(mktemp -d "$base/run.XXXXXXXX")
+cleanup() {
+  rm -f "$work/error" "$work/config"
+  rmdir "$work/asked" 2>/dev/null || :
+  rmdir "$work" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+if [[ ! -f "$target" ]]; then
+  [[ $# == 0 ]] || fail 'Kayıt yok.'
+  printf 'Normal SSH komutunu yaz (yalnızca ad veya ssh -p PORT kullanıcı@adres, parola yazma)\n'
+  read -r -a fields
+  set -- "${fields[@]}"
+  if [[ ${1:-} == ssh ]]; then shift; fi
+  portarg=()
+  if [[ $# == 3 && $1 == -p && $2 =~ ^[0-9]{1,5}$ ]]; then
+    portarg=(-p "$2"); shift 2
+  elif [[ $# == 3 && $2 == -p && $3 =~ ^[0-9]{1,5}$ ]]; then
+    portarg=(-p "$3"); set -- "$1"
+  fi
+  [[ $# == 1 && "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.:@-]*$ ]] || fail 'SSH adını veya ssh -p PORT kullanıcı@adres biçimini kullan.'
+  /usr/bin/ssh -G ${portarg[@]+"${portarg[@]}"} "$1" > "$work/config"
+  if grep -Eq '^(proxyjump|proxycommand|hostkeyalias) ' "$work/config"; then
+    fail 'Bu yardımcı yalnız doğrudan SSH bağlantısını destekliyor.'
+  fi
+  user=$(awk '$1=="user" {print $2;exit}' "$work/config")
+  host=$(awk '$1=="hostname" {print $2;exit}' "$work/config")
+  port=$(awk '$1=="port" {print $2;exit}' "$work/config")
+  set --
+else
+  read -r user host port < "$target"
+fi
+[[ "$host" =~ ^[a-zA-Z0-9_:][a-zA-Z0-9_.:-]*$ && "$user" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && "$port" =~ ^[0-9]{1,5}$ ]] || fail 'Hedef geçersiz.'
+account="$user@$host:$port"
+if [[ ${1:-} == --forget ]]; then
+  /usr/bin/security delete-generic-password -s "$service" -a "$account" >/dev/null
+  rm "$target"
+  exit 0
+fi
+lookup="$host"
+if [[ $port != 22 ]]; then lookup="[$host]:$port"; fi
+/usr/bin/ssh-keygen -F "$lookup" -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1 ||
+  fail 'Sunucu bu Mac’te tanınmıyor. Önce normal SSH ile sunucu kimliğini doğrula.'
+if [[ ${1:-} == --change ]] || ! /usr/bin/security find-generic-password -s "$service" -a "$account" >/dev/null 2>&1; then
+  printf '%s için SSH parolanı macOS’a gir. Yazarken görünmez.\n' "$account"
+  /usr/bin/security add-generic-password -U -s "$service" -a "$account" -w
+fi
+if [[ ! -f "$target" ]]; then printf '%s %s %s\n' "$user" "$host" "$port" > "$target"; fi
+
+printf 'Atölye bağlandığında http://127.0.0.1:18765 açılır. Çıkmak için Ctrl+B, sonra D.\n'
+delay=3
+short=0
+while :; do
+  : > "$work/error"
+  start=$SECONDS
+  rc=0
+  SSH_ASKPASS="$0" SSH_ASKPASS_REQUIRE=force LILIPLI_ACCOUNT="$account" LILIPLI_ASK_DIR="$work" \
+    /usr/bin/caffeinate -i /usr/bin/ssh -F /dev/null -E "$work/error" -o LogLevel=VERBOSE -t \
+    -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no \
+    -o PreferredAuthentications=password -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=no -o NumberOfPasswordPrompts=1 \
+    -o ServerAliveInterval=10 -o ServerAliveCountMax=12 -o TCPKeepAlive=yes \
+    -o ConnectTimeout=12 -o ExitOnForwardFailure=yes \
+    -L 127.0.0.1:18765:127.0.0.1:8765 -p "$port" -l "$user" "$host" \
+    'exec "$HOME/.local/bin/tmux" attach-session -t "=lilipli"' || rc=$?
+  [[ $rc == 255 ]] || exit "$rc"
+  grep -Ei "denied|failed|changed|forwarding|timed out|reset|closed|refused|unreachable|resolve" "$work/error" >&2 || :
+  if grep -Eiq 'permission denied|authentication failed|host key|identification has changed|forwarding failed|address already in use|could not request local forwarding' "$work/error"; then
+    fail 'Bağlantı durdu. Parola değiştiyse ~/.ssh/lilipli-wander/connect --change kullan.'
+  fi
+  # OpenSSH can write its disconnect notice directly to the PTY, bypassing -E.
+  # A verified login followed by exit 255 is distinct from a rejected password.
+  if grep -q '^Authenticated to ' "$work/error"; then
+    if (( SECONDS - start < 15 )); then
+      short=$((short + 1))
+      (( short < 3 )) || fail 'Üç kısa bağlantı kapandı. Sunucudaki oturumu kontrol et.'
+    else
+      short=0
+    fi
+  else
+    [[ ! -d "$work/asked" ]] || fail 'Giriş doğrulanamadı. Otomatik deneme durdu.'
+    grep -Eiq 'broken pipe|reset by peer|connection reset|timed out|timeout, server|unreachable|network is down|no route to host|connection refused|could not resolve|connection .*closed|connection closed' "$work/error" || exit "$rc"
+  fi
+  if [[ -d "$work/asked" ]]; then rmdir "$work/asked"; fi
+  if (( SECONDS - start >= 60 )); then delay=3; fi
+  printf 'Ağ kesildi. %s saniye sonra yeniden denenecek. Durdurmak için Ctrl+C.\n' "$delay" >&2
+  sleep "$delay"
+  delay=$((delay < 30 ? delay * 2 : 60))
+done

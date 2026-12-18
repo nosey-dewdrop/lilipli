@@ -465,7 +465,7 @@ def run(page):
                 click("cutsew")
                 snap("joined")
                 assert "4 parça" in p.inner_text("#meta")
-                p.fill("#depth", "32")
+                p.fill("#depth", "60")
                 p.press("#depth", "Tab")
                 wait()
                 p.locator("#pairs .row").last.get_by_text("Sök").click()
@@ -473,10 +473,12 @@ def run(page):
                 snap("apart")
                 free, freeframe = tick()
                 snap("released")
+                released_text = p.inner_text("#live")
                 click("sew")
                 snap("restored")
             mesh, positions = tick()
             snap("computed")
+            computed_text = p.inner_text("#live")
             click("save")
             assert version(2)
             download("journal")
@@ -519,6 +521,8 @@ def run(page):
 
                 print("8 steps mm, free/sewn", gap(free, freeframe), gap(mesh, positions))
                 assert gap(free, freeframe) > gap(mesh, positions) + 1
+                assert f"Sökük {gap(free, freeframe):.2f} mm" in released_text
+                assert f"Dikili {gap(mesh, positions):.2f} mm" in computed_text
             cmd = [
                 sys.executable,
                 root / "assembly.py",
@@ -538,7 +542,10 @@ def run(page):
             actual = json.loads((result / "design.json").read_bytes())
             assert actual == packet, (actual["source"], packet["source"])
             assert verify((result / "pattern.zip").read_bytes(), actual) == plan
-            assert json.loads((result / "metrics.json").read_bytes())["checksum"] == packet["source"]
+            report = json.loads((result / "metrics.json").read_bytes())
+            assert report["checksum"] == packet["source"]
+            if not alt:
+                assert abs(report["seams"][-1]["gap_mm"] - gap(mesh, positions)) < 1e-6
             delta = np.max(
                 np.abs(np.asarray(json.loads((result / "frame.json").read_bytes())["nodes"]) - positions)
             )
@@ -600,12 +607,38 @@ def run(page):
             click("undo")
         mode("pin")
         point(screen(-145, 203))
+        movements = []
+        if "--pull" in sys.argv:
+            p.check("#self")
+
+            def witness(request):
+                if request.url.endswith("/step"):
+                    q = request.post_data_json
+                    if q["mode"] == "continuous":
+                        movements.append(
+                            max([math.dist(r[:3], r[3:6]) for r in q["mesh"]["nodes"] if not r[6]] + [0])
+                        )
+
+            p.on("request", witness)
         mode("pull")
-        drag(screen(80, 400), screen(237, 330))
+        if "--pull" in sys.argv:
+            p.mouse.move(*screen(80, 400))
+            p.mouse.down()
+            p.mouse.move(*screen(237, 330))
+            p.mouse.up()
+            p.wait_for_function(
+                "document.querySelector('#live').textContent.includes('adım') && parseInt(document.querySelector('#live').textContent)>=32"
+            )
+        else:
+            drag(screen(80, 400), screen(237, 330))
         p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
         pause(700)
         click("run")
         snap("pulled")
+        if "--pull" in sys.argv:
+            print("held sweep mm", movements)
+            assert max(movements) > 160 and movements[-1] == 0
+            return
         mode("edit")
         knob = p.locator("[data-control]").first.bounding_box()
         v = (knob["x"] + knob["width"] / 2, knob["y"] + knob["height"] / 2)

@@ -87,6 +87,119 @@ def benchmark(m, edge, mode):
     )
 
 
+def folded():
+    # One U-shaped sheet, 4x3 points per leaf and a narrow return.
+    xs = [0, 10, 20, 30, 30, 20, 10, 0]
+    v = [[x, y, 8.0 * int(i >= 4)] for i, x in enumerate(xs) for y in (0, 10, 20)]
+    faces = []
+    for i in range(len(xs) - 1):
+        for j in (0, 1):
+            k = i * 3 + j
+            faces.extend([[k, k + 3, k + 4], [k, k + 4, k + 1]])
+    edges = {tuple(sorted([f[k], f[k - 1]])) for f in faces for k in range(3)}
+    rows = [[*p, *p, int(k >= 12), 1] for k, p in enumerate(v)]
+    for row in rows[12:]:
+        row[5] += 16
+    return dict(
+        nodes=rows,
+        parts=[dict(offset=0, faces=faces)],
+        links=[[i, j, float(np.linalg.norm(np.subtract(v[i], v[j]))), 0.8] for i, j in sorted(edges)],
+    )
+
+
+def moving_layers():
+    data = {}
+    for mode in ("discrete", "continuous"):
+        sheet = folded()
+        measured = []
+        for _ in range(11):
+            a = time.perf_counter()
+            frame = physics.step(sheet, 1, mode)
+            measured.append(1000 * (time.perf_counter() - a))
+        # Witness strictly above the fixed lower sheet, 10 mm in from the return.
+        probe = frame[-5]
+        assert 0 < probe[0] < 30 and 0 < probe[1] < 20
+        assert (probe[2] < 0) == (mode == "discrete")
+        # Simulate the held (kinematic) triangle moving from +8 to -8 in a tick.
+        m = scene(False, 16)
+        for i, row in enumerate(m["nodes"]):
+            row[6] = int(i < 3)
+            if i >= 3:
+                row[5] = 8
+                row[2] = -8
+        pulled = physics.step(m, 1, mode)
+        assert np.all(pulled[3:, 2] == -8)
+        tri = pulled[:3, :3]
+        weights = np.linalg.solve(np.column_stack([tri[:, :2], np.ones(3)]).T, [0, 0, 1])
+        assert min(weights) > 0
+        clearance = -8 - float(weights @ tri[:, 2])
+        assert (clearance < 0) == (mode == "discrete")
+        # A real seam constraint joins two material edges. Contact must not pry it open.
+        m = scene(False, 0)
+        m["links"] = [[0, 3, 0, 1], [1, 4, 0, 1]]
+        tied = physics.step(m, 8, mode)
+        assert np.linalg.norm(tied[:2, :3] - tied[3:5, :3]) < 1e-6
+        data[mode] = dict(
+            fold_probe_mm=float(probe[2]),
+            pull_probe_mm=clearance,
+            median_ms=statistics.median(measured),
+            free_lip_mm=frame[-3:, 2].tolist(),
+        )
+    return data
+
+
+def chart(results):
+    """The measured end points of a single tick, at the same scale."""
+    rows = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="650" viewBox="0 0 1080 650">',
+        '<rect width="1080" height="650" fill="#faf8f3"/>',
+        '<g font-family="Helvetica,Arial,sans-serif" fill="#153d38">',
+    ]
+
+    def label(x, y, t, size=18, bold=400):
+        rows.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{bold}">{t}</text>')
+
+    label(44, 55, "Lilipli   /   Bir fizik adımında hızlı katlama", 34, 700)
+    label(
+        44,
+        90,
+        "1/240 s   ·   Başlangıç +8 mm   ·   Hareket 16 mm   ·   Yeşil çizgi sabit kumaşın düzlemi",
+    )
+    for j, key in enumerate(["VF-fast", "EE-fast"]):
+        x = 45 + j * 512
+        label(x, 152, "Köşe – üçgen" if j == 0 else "Kenar – kenar", 24, 700)
+        rows.append(f'<path d="M{x} 302h452" stroke="#148577" stroke-width="3"/>')
+        for k, mode in enumerate(("discrete", "continuous")):
+            data = results[key][mode]
+            u = x + 80 + 215 * k
+            end = 302 - 12 * data["signed_mm"]
+            c = "#ab472f" if k == 0 else "#007565"
+            label(u - 45, 188, "Ayrık" if k == 0 else "Sürekli", 20)
+            rows.append(
+                f'<path d="M{u - 43} 206 L{u + 50} {end}" stroke="{c}" stroke-width="4"/><circle cx="{u - 43}" cy="206" r="6" fill="{c}"/><circle cx="{u + 50}" cy="{end}" r="7" fill="{c}"/>'
+            )
+            label(u + 60, end + 5, f"{data['signed_mm']:+.2f}")
+            label(u - 53, 447, f"Geçiş  {data['crossings']}", 20, 700)
+            label(u - 53, 477, f"Min. {data['min_gap_mm']:.3f} mm")
+            label(u - 53, 506, f"{data['median_ms']:.3f} ms")
+    label(
+        44,
+        562,
+        "Noktalar izlenen konumun başlangıç ve bitiş yüksekliğini gösterir. Çizgiler iki ölçümü birleştirir.",
+        17,
+    )
+    label(
+        44,
+        592,
+        "Minimum aralık iki üçgen arasında 4.097 anda ölçüldü. Örnekleme belirsizliği en çok 0,002 mm.",
+        17,
+    )
+    label(
+        44, 622, "Süre 11 çağrının medyanıdır. Python veri aktarımı ve Rust süreç açılışı dahildir.", 17
+    )
+    return "".join(rows) + "</g></svg>"
+
+
 if __name__ == "__main__":
     tests = {}
     for edge in [False, True]:
@@ -123,4 +236,8 @@ if __name__ == "__main__":
                     if label == "fast":
                         assert a["crossings"] == 1
                     assert b["min_gap_mm"] >= 1.99, (name, t)
+    tests["moving"] = moving_layers()
+    if "--svg" in sys.argv:
+        with open(sys.argv[sys.argv.index("--svg") + 1], "x", encoding="utf-8") as f:
+            f.write(chart(tests))
     print(json.dumps(tests, indent=2))

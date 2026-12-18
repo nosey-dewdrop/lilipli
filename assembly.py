@@ -92,6 +92,8 @@ def export(state, dest, ticks=8, mode="off"):
     if dest.exists():
         raise ValueError("Yeni bir çıktı klasörü seçin.")
     positions = physics.step(m, ticks, mode)
+    for pair in metrics["seams"]:
+        pair["gap_mm"] = physics.gap_mm(m, positions, pair)
     blob = production.package(state["document"])
     production.measure(blob, state["document"])
     frame = dict(

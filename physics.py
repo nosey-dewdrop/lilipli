@@ -64,3 +64,34 @@ def step(mesh, ticks=8, mode="off"):
         frame["nodes"] = np.frombuffer(proc.stdout, dtype="<f8").reshape(-1, 8)
         ticks -= batch
     return frame["nodes"]
+
+
+def gap_mm(mesh, frame, pair):
+    """Mean distance between corresponding material samples, including an open seam."""
+    key = pair["id"]
+    if key in mesh["bindings"]:
+        indices = np.asarray(mesh["bindings"][key], dtype=int)
+        if not len(indices):
+            return None
+        a, b = (frame[idx, :3] for idx in indices.T)
+    else:
+        count = pair["samples"]
+        if type(count) != int or not 2 <= count <= 12000:
+            raise ValueError("Örnek sayısı geçersiz.")
+
+        def side(ref):
+            pid, edge, x, y = ref
+            part = next((p for p in mesh["parts"] if p["id"] == pid), None)
+            if part is None or edge not in part["edges"]:
+                raise ValueError("Ölçülecek kenar bulunamadı.")
+            ix = np.asarray(part["edges"][edge], dtype=int)
+            xy = np.asarray(part["xy"])[ix]
+            steps = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+            d = np.r_[0, np.cumsum(steps)]
+            positions = frame[ix + part["offset"], :3]
+            return np.column_stack(
+                [np.interp(np.linspace(x, y, count) * d[-1], d, q) for q in positions.T]
+            )
+
+        a, b = side(pair["a"]), side(pair["b"])
+    return float(np.mean(np.linalg.norm(a - b, axis=1)))

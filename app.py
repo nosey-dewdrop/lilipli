@@ -218,12 +218,13 @@ def request(route,body):
         raise ValueError('Geçersiz istek')
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self,status,data,mime='application/json'):
+    def send(self,status,data,mime='application/json',gap=None):
         self.send_response(status)
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(data)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
+        if gap is not None:self.send_header("Lilipli-Gap-MM",str(gap))
         self.end_headers()
         self.wfile.write(data)
 
@@ -252,11 +253,12 @@ class Handler(BaseHTTPRequestHandler):
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
             if self.path=='/step':
-                from physics import step
+                from physics import step, gap_mm
                 req=json.loads(self.rfile.read(size))
                 if req['ticks']!=8:raise ValueError('Canlı adım sekiz olmalı.')
                 frame=step(req['mesh'],req['ticks'],req['mode'])
-                return self.send(200,frame.tobytes(),'application/octet-stream')
+                gap=gap_mm(req['mesh'],frame,req['probe']) if req.get('probe') else None
+                return self.send(200,frame.tobytes(),'application/octet-stream',gap)
             body=json.loads(self.rfile.read(size))
             if self.path=='/reference':
                 import base64

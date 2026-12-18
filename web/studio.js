@@ -8,7 +8,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
 const len = (ls) => ls.slice(1).reduce((s, x, i) => s + dist(ls[i], x), 0)
 const space = new Space($('scene')),
   svg = $('map')
-let detached = null
+let detached = null,
+  probe = null
 let proposal = [],
   previous = null
 function reports() {
@@ -102,7 +103,20 @@ async function api(path, data = {}, binary = false) {
   }
   return result.document
 }
+function release(g) {
+  const v = M.nodes[g.held]
+  v.splice(3, 3, ...v.slice(0, 3))
+  v[6] = g.base[6]
+  if (!v[6]) {
+    v.splice(0, 6, ...g.base.slice(0, 6))
+    space.frame()
+  }
+}
 function stop() {
+  if (grab?.released) {
+    release(grab)
+    grab = null
+  }
   running = false
   epoch++
   $('run').textContent = '▷ Başlat'
@@ -186,6 +200,8 @@ async function rebuild(d, op = null, history = true) {
   space.warning = null
   D = result.design
   M = result.mesh
+  if (op?.kind === 'sew') probe = D.seams.at(-1)
+  else if (history && op?.kind !== 'unsew') probe = null
   if (!panel()) {
     pid = D.panels.at(-1)?.id
     eid = null
@@ -219,7 +235,7 @@ async function edit(fn, op = null) {
 async function load(data) {
   if (!data.design) data = await api('studio', { version: data.version })
   previous = null
-  detached = null
+  detached = probe = null
   doc = data
   lastBatch = null
   journal = data.version ? { source: data.checksum, operations: [] } : null
@@ -321,6 +337,7 @@ for (const id of ['undo', 'redo'])
     eid = e
     dirty = true
     A = B = null
+    probe = detached = null
     active = new Set(d.regions.map((r) => r.id))
     await rebuild(d, null, false)
   })
@@ -491,7 +508,9 @@ function pairs() {
       b.onclick = () =>
         locked(async () => {
           A = B = null
+          const samples = M.bindings[s.id].length
           await rebuild(D, { kind: 'unsew', id: s.id })
+          probe = samples > 1 ? { ...s, samples } : null
           A = s.a
           B = s.b
           $('reverse').checked = false
@@ -1201,6 +1220,7 @@ async function simulate(once = false) {
   let steps = 0
   try {
     while (token === epoch) {
+      const finish = grab?.released
       const held = grab?.held
       const prior = held != null ? M.nodes[held].slice(0, 3) : null
       const r = await fetch('/step', {
@@ -1208,6 +1228,7 @@ async function simulate(once = false) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mesh: M,
+          probe,
           ticks: 8,
           mode: $('self').checked && !M.profile.length ? 'continuous' : 'off',
         }),
@@ -1220,6 +1241,11 @@ async function simulate(once = false) {
         if (grab?.held !== i && v[6]) for (let j = 0; j < 6; j++) v[j] = arr[i * 8 + j]
       })
       if (held != null && grab?.held === held) M.nodes[held].splice(3, 3, ...prior)
+      if (finish && grab?.held === held) {
+        release(grab)
+        grab = null
+      }
+      const measured = r.headers.get('Lilipli-Gap-MM')
       steps += 8
       const gap = M.joins.reduce(
         (s, [a, b]) => s + Math.hypot(...M.nodes[a].slice(0, 3).map((x, i) => x - M.nodes[b][i])),
@@ -1230,7 +1256,11 @@ async function simulate(once = false) {
         ' adım · ' +
         M.joins.length +
         ' bağ' +
-        (M.joins.length ? ' · Δ ' + (gap / M.joins.length).toFixed(1) + ' mm' : '')
+        (measured != null && probe
+          ? ' · ' + (M.bindings[probe.id] ? 'Dikili' : 'Sökük') + ' ' + Number(measured).toFixed(2) + ' mm'
+          : M.joins.length
+            ? ' · Δ ' + (gap / M.joins.length).toFixed(1) + ' mm'
+            : '')
       space.frame()
       if (once) {
         stop()
@@ -1411,7 +1441,7 @@ canvas.onpointerdown = (e) => {
   }
 }
 canvas.onpointermove = (e) => {
-  if (!grab) return
+  if (!grab || grab.released) return
   const dx = e.clientX - grab.x,
     dy = e.clientY - grab.y
   if (grab.found) {
@@ -1464,13 +1494,9 @@ canvas.onpointerup = canvas.onpointercancel = () => {
       rebuild(D, { kind: 'place', panel: pid, pose: panel().pose.map((v, i) => v + (g.delta[i] || 0)) }),
     )
   else {
-    const v = M.nodes[g.held]
-    v.splice(3, 3, ...v.slice(0, 3))
-    v[6] = g.base[6]
-    if (!v[6]) {
-      v.splice(0, 6, ...g.base.slice(0, 6))
-      space.frame()
-    }
+    // Send the final kinematic sweep even if pointer-up beat the previous reply.
+    if (running && $('self').checked && !M.profile.length) grab = { ...g, released: true }
+    else release(g)
   }
 }
 function button(text, fn) {

@@ -1,6 +1,27 @@
 # Lilipli
 
-## Wander · atölye ve bağımsız montaj
+## Wander · yüzey eşleme, döküm ve ortak fizik adımı
+
+[Atölye kaydı · 84 sn](examples/wander/assembly.mp4) · [Üç çözücü · 49 sn](examples/wander/models.mp4) · [Gerinim](examples/wander/strain.png) · [Hızlı kat](examples/wander/fold.png) · [Ölçümler ve tekrar · TXT](reports/lilipli-2026-12-17_23-28-10.txt)
+
+[Terzi ön](examples/wander/front.json) / [kalıp](examples/wander/front.zip) · [Anny sırt](examples/wander/back.json) / [kalıp](examples/wander/back.zip) · [İzinli kopya](examples/wander/remix.json) / [kalıp](examples/wander/remix.zip) · [Tek kumaş](examples/wander/cloth.json) / [kalıp](examples/wander/cloth.zip)
+
+**Damla’nın kabul koşulu** · Serbest çizimden düzenlenebilir, ölçülü kalıba git. Aynı belge ve işlemler atölye ile CLI’da aynı montajı üretmeli. Web teknik prototip. Ürün ve platform kararı açık. Eski eşleme sınırını aşan düzenlemeler için artık **Yüzeye bağla → Uygula** var. Öneriyi reddedebilir veya geri alabilirsin.
+
+```sh
+./setup-export
+cargo build --offline --locked --release
+.venv/bin/python assembly.py examples/wander/front-start.json --ops examples/wander/front-ops.json --contact continuous --steps 8 --out target/on
+./launch --actor ada --port 8765
+```
+
+[Atölyede](http://127.0.0.1:8765/) çizimini düzenle, **8 adım → Dökümü ölç → En yüksek gerinime git** ile aynı üçgeni iki görünümde seç. [İşlemler](workshop.py) → [eşleme](dressform.py) → [adım ve gerinim](physics.py) → [Rust](src/frame.rs). [CLI](assembly.py) ve [web](app.py) aynı çekirdeği çağırır. Yeni çıktı dizininde design.json, metrics.json, pattern.zip, frame.json ve yerel Rust yolunda step.bin bulunur.
+
+**İsteğe bağlı** · `sdk/build-wasm` sonrası tarayıcıda **Rust ve WASM karşılaştır**. Apple Silicon Mac’te `sdk/build-apple`, ardından `node tests/portable.mjs target/on target/step`. [Swift](sdk/Frame.swift) ve [JS](sdk/wasm.mjs) hazırlanmış montajı ilerletir. Belge, ağ ve üretim hâlâ Python gerektirir. Tek serbest panelde [NeDO](licenses/nedo.txt) karşılaştırması için `cargo build --locked --release --manifest-path sdk/nedo/Cargo.toml` çalıştırıp atölyeyi yeniden aç. Varsayılan Rust modeli gerektirmez.
+
+**Doğrulama** · Kod `602f684`, çıktılar `e4c1396`. [Atölye](tests/atelier.py) ve [bağımsız eşleme](tests/remap.py) ön/sırt açık alanını 480,31/2,27 mm²’den sıfıra indirdi. [SDK](tests/portable.mjs) 8 adımda 232/127 düğümde 0 mm fark verdi. [Döküm testi](tests/drape.py) ve [kat testi](tests/fastfold.py) ayrı. **İlk açık iş** ön parçada 49 numaralı üçgendeki %48,51 çözgü uzamasını ağ yoğunluğu ve dikiş yüküyle ayrı ayrı sınamak. Gerçek Apple mobil cihazı ve fiziksel prova doğrulanmadı.
+
+## Önceki Wander · atölye ve bağımsız montaj
 
 [Kesintisiz kayıt · 74 sn](examples/assembly/workshop.mp4) · [Hızlı kat karşılaştırması](examples/assembly/fastfold.png) · [Ölçümler ve kaynaklar · TXT](reports/lilipli-2026-12-17_16-25-43.txt)
 
@@ -21,7 +42,7 @@ cargo build --offline --locked --release
 
 **Doğrulama** · [428c668](https://github.com/nosey-dewdrop/lilipli/commit/428c668e845941768d5158a24226d2c037f997da) ile [atölye testi](tests/atelier.py) ve CLI iki yüzeyde aynı belge ve 8 adım sonunda 0 mm düğüm farkı verdi. Ön çalışmada 23 → 28 bağ, aynı aralıkta 6,63 → 0,13 mm açıklık. [Hızlı kat testi](tests/fastfold.py) iki geçişi de durdurdu. [Ham sonuç](examples/assembly/fastfold.json).
 
-**İlk açık iş** · Düzenlemeyle üçgen eşlemesinden çıkan malzemeyi kullanıcı onayıyla yüzeye yeniden bağla. **Yeniden ölç** düz ölçüleri ve eşli alanı hesaplar. Ön çalışmada 480,31 mm², sırtta 2,27 mm² için gerinim bilinmiyor. Fiziksel prova yapılmadı.
+**Önceki sınır** · Bu kayıtta kullanıcı onaylı yüzey eşleme henüz yoktu. **Yeniden ölç** düz ölçüleri ve eşli alanı hesaplar. Ön çalışmada 480,31 mm², sırtta 2,27 mm² için gerinim bilinmiyordu. Fiziksel prova yapılmadı.
 
 ```sh
 # Aşağıdaki tarayıcı komutları için requirements-test.txt ve Chromium gerekir.

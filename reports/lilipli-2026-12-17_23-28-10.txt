@@ -1,0 +1,166 @@
+Lilipli · Astra · Wander | 2026-12-17 23-28-10 PST
+
+SSH VE ATÖLYE
+
+Kiralık Mac’te mevcut lilipli tmux oturumunu korudum. Codex ve atölye ayrı pencerelerde. Atölye yalnızca 127.0.0.1:8765 üzerinden dinliyor. İki deneme istemcisini ayırıp geri bağladım. Asıl istemci, süreçler ve HTTP yanıtı korundu. Bu deneme gerçek internet kesintisini veya makine yeniden başlatmayı kapsamıyor. Kişisel Mac’e erişimim yok, oraya dosya veya ayar yazmadım.
+
+Kendi Mac’inde Terminal’den hemen dönmek için TAKMA_AD yerine kullandığın SSH adını yaz. Atölyeyi ikinci kez başlatma.
+
+ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 TAKMA_AD 'exec "$HOME/.local/bin/tmux" attach-session -t "=lilipli"'
+
+Bağlıyken http://127.0.0.1:8765 adresini aç. Yerel port doluysa -L içindeki ilk 8765’i ve tarayıcıdaki portu 8766 yap. Oturumu kapatmadan ayrılmak için Ctrl+B, sonra D. Kapanan bağlantıda komutu tekrarla.
+
+Codex masaüstü ve Terminal için kalıcı istemci ayarı
+Kendi Mac’inde ~/.ssh/config içindeki mevcut sunucunun Host satırı altına aşağıdaki üç ayarı koy. Bu sunucu için daha önce tanımlanmışsa değerleri aynı yerde değiştir. Diğer sunuculara uygulama. RemoteCommand veya zorunlu TTY ekleme.
+
+    ServerAliveInterval 15
+    ServerAliveCountMax 6
+    TCPKeepAlive yes
+
+ssh -G TAKMA_AD | grep -Ei '^(serveraliveinterval|serveralivecountmax|tcpkeepalive) '
+
+Yeni bağlantıda 15, 6 ve yes değerlerini kontrol et. Codex ayarlarında Connections → SSH üzerinden mevcut sunucuya yeniden bağlan. Bu ayarlar boşta bağlantının canlı tutulmasına ve yaklaşık 90 saniye yanıtsız kalan bağlantının anlaşılmasına yardım eder. Kötü ağın nedenini teşhis etmedim. Gerçek uzak istemcinin ayarı ve kopma sıklığı doğrulanmadı.
+https://learn.chatgpt.com/docs/remote-connections
+https://man.openbsd.org/OpenBSD-current/man5/ssh_config
+
+Terminalde sınırlı otomatik dönüş (isteğe bağlı)
+Aşağıdaki işlevi kendi Mac’inde zsh’e yapıştır. Sonra lilipli_baglan TAKMA_AD çalıştır. İlk komutla aynı anda kullanma. Normal ayrılmada durur. En az 15 saniye süren bağlantının SSH 255 hatasında en çok üç etkileşimsiz yeniden bağlanma dener. Parola gerekiyorsa elle dön. Sadece o terminal için geçerli. OpenSSH -G ile parametreleri, dört benzetimle hata ve normal çıkış davranışını sınadım. Gerçek istemcide otomatik dönüş denenmedi.
+
+lilipli_baglan() {
+  [[ $# == 1 && -n "$1" && "$1" != -* ]] || return 2
+  local baslangic=$SECONDS sonuc tur=0
+  local -a ek
+  while true; do
+    ssh "${ek[@]}" -t -o ControlPath=none -o ConnectTimeout=12 \
+      -o ServerAliveInterval=15 -o ServerAliveCountMax=6 \
+      -o TCPKeepAlive=yes -o ExitOnForwardFailure=yes \
+      -L 127.0.0.1:8765:127.0.0.1:8765 "$1" \
+      'exec "$HOME/.local/bin/tmux" attach-session -t "=lilipli"'
+    sonuc=$?
+    (( sonuc == 255 && SECONDS - baslangic >= 15 && tur < 3 )) || return "$sonuc"
+    ek=(-o BatchMode=yes)
+    (( ++tur ))
+    sleep 5
+  done
+}
+
+KANITLAR
+
+Kesintisiz atölye kaydı · 83,92 sn
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/assembly.mp4
+Rust, NeDO ve kompakt NeDO · 48,92 sn
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/models.mp4
+Terzi ön · düzenlenebilir
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/front.json
+Ön kalıp
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/front.zip
+Anny sırt · düzenlenebilir
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/back.json
+Sırt kalıp
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/back.zip
+İzinli kopya
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/remix.json
+Kopyanın kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/remix.zip
+Hızlı kat karşılaştırması
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/fold.png
+Sayısal kat ve süre ölçümleri
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/fold.json
+Gerinim seçimi
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/strain.png
+Asimetrik iğneli kumaş
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/cloth.json
+Tek kumaş kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/cloth.zip
+Yeni iğne, kütle ve iplik yönü
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/grain.json
+Yeni sürüm kalıbı
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/grain.zip
+Ön başlangıç
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/front-start.json
+Ön işlemler
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/front-ops.json
+Sırt başlangıç
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/back-start.json
+Sırt işlemler
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/back-ops.json
+İğne ve malzeme işlemleri
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/e4c13961418f761e08c52ec44068f49cf0dd97db/examples/wander/cloth-ops.json
+
+Kod 602f68480f244fd5b1bf327a9c85dee1d095be76. Kanıtlar e4c13961418f761e08c52ec44068f49cf0dd97db. GitHub’dan geri indirilen 20 dosyanın içeriği kaydedilen dosyalarla birebir aynı. Kayıtlar gerçek web prototipinde Playwright ile normal kontrollerden alındı. İki video ayrı, ilk akış kesintisiz. Wander devam ediyor.
+
+TEKRAR
+
+Depo kökünden, boş çıktı adlarıyla çalıştır. Aynı addaki önceki çıktının üzerine yazılmaz. Kiralık Mac’te açık atölye varsa launch komutunu tekrarlama. Yeni bir kurulumda Python 3.12 ve Rust gerekir.
+
+./setup-export
+cargo build --offline --locked --release
+.venv/bin/python assembly.py examples/wander/front-start.json --ops examples/wander/front-ops.json --contact continuous --steps 8 --out target/on
+.venv/bin/python assembly.py examples/wander/back-start.json --ops examples/wander/back-ops.json --contact continuous --steps 8 --out target/sirt
+./launch --actor ada --port 8765
+
+Çıktılar target/on ve target/sirt altında design.json, metrics.json, frame.json, step.bin, pattern.zip. Belgeler sırasıyla ddb2969691 ve bf93912ef7 ile başlayan kimliklere ulaşır. İlk sekiz adımlık fizik girdisi step.bin içinde. Paketler aynı sürümün dikiş ve kesim hatlarını, SVG, DXF, A4 ve A0 PDF’lerini taşır.
+
+Atölyede kendi bölgeni çiz, Kalıba aç, kenarını değiştir. Eşleme dışında kalan alan varsa Yüzeye bağla, önizlemeyi incele ve Uygula. Kesip dikişi sök veya dik. 8 adım, Dökümü ölç, En yüksek gerinime git ile iki görünümde ilgili üçgeni seç. Geçici hareketler kalıp ölçülerini değiştirmez. Başlangıç belgesini ve işlem kaydını kendi dosyalarınla değiştirerek CLI’dan tekrar çalıştırabilirsin.
+
+Arayüzden bağımsız Python örneği (.venv/bin/python)
+
+import json
+from pathlib import Path
+import assembly, physics
+for k in ('front','back','remix'):
+    packet = json.loads(Path(f'examples/wander/{k}.json').read_bytes())
+    mesh = assembly.replay(packet)['mesh']
+    nodes = physics.step(mesh, 8, 'continuous')
+    report = physics.measure(mesh['parts'], nodes[:, :3])
+    print(packet['source'][:10], report['peak'], report['strain'][report['peak']])
+
+assembly.replay belge ve günlüğü, workshop.operate düzenlemeyi, physics.step montajı ve adım sayısını, physics.measure parça sırasını ve mm cinsinden XYZ’yi alır. assembly.export sürüm doğrulamalı çıktı yazar. Geçersiz kenar veya eksik yedirme kararı açık hata verir. app.py aynı modülleri kullanır.
+
+İsteğe bağlı SDK ve model denemeleri
+
+sdk/build-wasm
+sdk/build-apple
+node tests/portable.mjs target/on target/step
+node tests/portable.mjs target/sirt target/step
+cargo build --locked --release --manifest-path sdk/nedo/Cargo.toml
+.venv/bin/python assembly.py examples/wander/cloth.json --ops examples/wander/cloth-ops.json --solver nedo-compact --steps 8 --out target/kumas
+
+sdk/build-apple için Apple Silicon Mac, Xcode ve ilgili Rust hedefi gerekir. WASM için wasm32-unknown-unknown, testte Node kullanılır. NeDO kurulumunda Cargo sabitlenmiş bağımlılıkları ve ağırlıkları alır. Ardından uygun çözücü atölyede seçilir. Varsayılan Rust bu ekleri istemez.
+
+cargo test --locked --offline
+.venv/bin/python tests/assembly.py
+.venv/bin/python tests/remap.py
+.venv/bin/python tests/drape.py
+.venv/bin/python tests/fastfold.py --svg kat.svg
+
+Tarayıcı deneyleri için requirements-test.txt, Chromium ve video kaydı için Playwright FFmpeg gerekir. Yeni çıktı dizinleri kullan.
+.venv/bin/python tests/atelier.py delivery --form --assembly --extend --wasm --video
+.venv/bin/python tests/atelier.py second --form --assembly --extend --wasm --alt
+.venv/bin/python tests/atelier.py newmodels --learned --video
+.venv/bin/python tests/drape.py newmodels
+
+SONUÇLAR
+
+1. Yüzey eşleme · fbb05c8
+dressform.py ve workshop.operate(kind=extend) mevcut kalıp, dikiş ve eski eşleme noktalarını sabit tutup eksik manken üçgenlerini yerel ARAP ile bağlar. web/studio.js ve web/space.js açık alanı ve öneriyi gösterir. Katlanan veya örtüşen öneri reddedilir. Ön 480,31411 mm² → 0, 6 üçgen. Sırt 2,27209 mm² → 0, 4 üçgen. Kopya 568,23233 mm² → 1,82×10⁻¹² mm². Bağımsız alan kontrolü 10⁻⁵ mm², gerinim karşılaştırması 10⁻⁷ sayısal toleransla yapıldı. 120 × 80 mm eğik düzlemde en büyük uzunluk hatası 5,68×10⁻¹⁴ mm. Üç kamera açısı arasında kenar farkı en çok 0,000102 mm. Sabit köşe fikri için incelenen kaynak https://github.com/libigl/libigl/blob/main/include/igl/arap.cpp
+libigl 2.6.3 LSCM alternatifini ayrı çalıştırdım. Aynı zor Terzi bölgesinde en yüksek mutlak çözgü/atkı sapmaları ARAP %20,27/%8,86 ve LSCM %22,02/%24,28. LSCM her bölgede daha iyi çıkmadı. Açınım hatası ile simülasyondaki anlık gerinim ayrı ölçülür.
+
+2. Montaj, dikiş ve üretim · 189fc92, 602f684
+Atölye → app.py ve CLI → assembly.py yolları aynı workshop.py, physics.py ve production.py işlevlerini kullanıyor. Ön panel kesilince 4 parça ve 5 dikiş oluştu. Sökünce bağ sayısı 32’den 27’ye indi. Yeniden dikince 32’ye çıktı. 8 × 1/240 sn sonunda aralık 8,09695 mm → 0,000950 mm. Başka deneyde aynı kenara iki kısmi ters bağlantı, 12 mm fark için açık yedirme kararı, kesim sonrası 4 parçada 3 dikiş ve 15 bağ doğrulandı. Tek bağımsız sırt parçası dikişsiz çalıştı.
+Kapatma ve yeniden açma sonrası ikinci yerel profilin kopyasında gerçek dikiş hattı 149 → 161 mm oldu. Kaynak 149 mm kaldı. Sırt 92 → 104 mm. İzinsiz kopya ve sürümü uyuşmayan ZIP reddedildi. Temiz profilde yeniden içe aktarma, önceki belgeler, mankensiz kumaş ve bozuk girişler denendi. SVG, DXF ve PDF sayfa kontrolleri ile dikiş/kesim çizgileri, uygulanabilen pay, işaretler, etiketler, çentikler, iplik yönü, pens, kat ve 100 mm cetvel denetlendi. Kopyada en büyük koordinat farkı 0,0000704 mm. 0,001 mm sınırı dosya yuvarlamasını karşılaştırır. Yazıcı veya dikim hassasiyetini belirtmez.
+
+3. Fizik ve gerinim · 189fc92, acb8028
+workshop.py dikiş örneklerini eşler. src/cloth.rs ve src/contact.rs ince üçgenleri ve bağlı komşuları işler. Anlık gerinim web, CLI ve Python’da physics.measure → dressform.strain ile ölçülür. Eski a022812 ile aynı belgede en yüksek eksenel gerinim 8 adımda önde %752,88 → %48,51, sırtta %28,15 → %7,78. Ön 272 → 232 düğüm, sırt 152 → 127. Üçgen yüksekliği kısıtı bağımsız uygulandı. Yöntem karşılaştırması https://github.com/InteractiveComputerGraphics/PositionBasedDynamics/blob/10a70bc146a97873dc3c8fef372f5217e010542e/PositionBasedDynamics/PositionBasedDynamics.cpp
+Gövde temasında içeri itilen ağın bağımsız ışın örneklemesi önde 986/1284 → 0, sırtta 780/783 → 0 iç nokta verdi. Başlangıçta en derin ihlal 11,068 ve 9,783 mm. Tüm hareketler için garanti yok.
+Öz temasta aynı hızlı köşe–üçgen ve kenar–kenar hareketlerinde ayrık → sürekli çözücü geçişleri 2 → 0. En küçük açıklıklar 0 → 2,000 ve 0 → 2,059 mm. 4097 zaman örneğinin aralık hata sınırı 0,002 mm. 11 koşu ortancası süreç dahil 1,613 → 1,568 ve 1,603 → 1,617 ms. IPC Toolkit 1.6.2 AdditiveCCD ve TightInclusionCCD bağımsız denetimde kullanıldı. Genel çarpışmazlık iddiası yok.
+
+4. Taşınabilir adım · a022812, f31381a
+src/frame.rs → src/bridge.rs, sdk/lilipli.h, sdk/Frame.swift ve sdk/wasm.mjs ortak fizik girdisini işler. web/frame-worker.js tarayıcıda hesaplar. Atölyede Rust ve WASM karşılaştır ile seçilir. 232 ve 127 düğümde sekiz adım sonunda CLI, yerel Swift ve WASM farkı 0 mm. Hazırlanmış ağda bağlantısız 3 × 8 tarayıcı adımı doğrulandı. Ağ veya belge değişimi ve üretim Python ister. iOS aygıt ve simülatör hedefleri derlendi. Chromium’da 390 × 844 ve 1024 × 768 dokunma benzetildi. Gerçek iPhone ve iPad denenmedi.
+
+5. Hazır modeller · 229d6ca
+Anny 0.6.2 CPU kesit üretimi mevcut anny-1.json ile birebir eşleşti. Tarayıcı kesitleri kullanıyor. Yeni giysi üretim modeli çalıştırılmadı. NeDO 2026-12-05 tam ve kompakt ağırlıkları nedo-cpu 0.1.0 üzerinden sdk/nedo ve learned.py içine bağlandı. Lisans, ağırlık özetleri ve atıflar licenses/nedo.txt içinde. Veri seti veya model dosyası depoya eklenmedi. Kaynak https://github.com/zhojyu/nedo ve https://docs.rs/crate/nedo-cpu/0.1.0
+İğneli 434 düğümlü kumaşta 64 adım. Sıra Rust, NeDO, kompakt. Ortalama mutlak kenar değişimi %0,825 / %0,664 / %0,669. En kötü kenar %14,90 / %20,44 / %20,42. Derinlik 0 / 77,43 / 73,39 mm. Tam CLI, dönüşüm ve paket dahil tek ölçüm 0,24 / 4,16 / 2,96 sn, en yüksek süreç belleği yaklaşık 68 MiB. Serbest düşüşte 5,917392 mm beklenen harekete göre en büyük hatalar 1,1×10⁻¹² / 0,0893 / 0,0326 mm. 0,1 mm bu kısa sayısal kontrolün eşiği. Atölye ve CLI kare farkları 10⁻⁶ mm altında. Öğrenilmiş çözücüde en kötü kenar ve süre arttı. Bu yüzden varsayılan Rust. NeDO tek panel, en fazla 1500 düğüm, mankensiz, penssiz, dikişsiz ve öz temassız deneme. 8 adımlık çağrılarda geçmiş sıfırlanır.
+
+AÇIK SINIR
+Ön panelde 49 numaralı üçgende çözgü %48,51. Sonraki işlem aynı dikiş yükünde ağ yoğunluğunu değiştirip bu tepeyi yeniden ölçmek. Fiziksel prova, beden uyumu, gerçek mobil cihazlar, çevrimiçi paylaşım ve ağın kendisindeki kesintiler doğrulanmadı. Ürün ve estetik kararları Damla ile Claude’a ait.

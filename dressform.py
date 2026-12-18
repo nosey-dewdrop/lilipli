@@ -183,9 +183,7 @@ def has_igl():
         return False
 
 
-def solve(uv, xyz, faces, weights, method="arap"):
-    """Free-boundary local/global isometric fit. Each triangle has a metric
-    frame in mm. Fit gradients to proper rotations with one fixed translation."""
+def metric_frame(uv, xyz, faces, weights):
     t = xyz[faces]
     a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
     x = np.linalg.norm(a, axis=1)
@@ -204,6 +202,13 @@ def solve(uv, xyz, faces, weights, method="arap"):
     du /= np.linalg.norm(du, axis=1)[:, None]
     axes = np.stack([np.column_stack([du[:, 1], -du[:, 0]]), du], axis=1)
     basis = axes @ basis
+    return basis, area
+
+
+def solve(uv, xyz, faces, weights, method="arap"):
+    """Free-boundary local/global isometric fit. Each triangle has a metric
+    frame in mm. Fit gradients to proper rotations with one fixed translation."""
+    basis, area = metric_frame(uv, xyz, faces, weights)
     if method == "lscm":
         if not has_igl():
             raise ValueError("LSCM için libigl 2.6.3 ve scipy 1.18.1 gerekli.")
@@ -542,3 +547,89 @@ def divide(d, op):
         other["points"] = new
     for g in pieces.geoms:
         d["regions"].append(dict(id=uid(), points=[list(q) for q in g.exterior.coords[:-1]]))
+
+
+def current(p, shape):
+    """Measure only the material covered by the saved piecewise-affine chart.
+    No extrapolated triangle, draped node or archived strain is a measurement."""
+    from shapely import polygons, intersection, area
+
+    result = dict(area_mm2=shape.area, perimeter_mm=shape.length, status="flat")
+    if p.get("mappingLost") or p.get("darts") or "chart" in p:
+        return dict(
+            result,
+            status="unmapped",
+            reason="Pens, birleşim veya eski yüzey. Düz ölçüler güncel, yüzeyi yeniden açın.",
+        )
+    if "patch" not in p:
+        return result
+    patch, initial = p["patch"], p["report"]
+    xy, _, faces = table(p)
+    cells = intersection(polygons(xy[faces]), shape)
+    areas = area(cells)
+    keep = np.flatnonzero(areas > 1e-7)
+    if not len(keep):
+        return dict(result, status="unmapped", reason="Parça kayıtlı yüzeyin dışında.")
+    covered = float(areas[keep].sum())
+    if covered > shape.area + 1e-4:
+        return dict(result, status="unmapped", reason="Eşleme katları örtüşüyor.")
+    # Undo the original cross-grain ease before probing today's grain direction.
+    a = math.radians(initial["grain"])
+    u = np.array([math.cos(a), math.sin(a)])
+    flat = xy - initial["ease"] / (100 + initial["ease"]) * np.outer(xy @ u, u)
+    body = form(patch["size"], patch["version"])
+    xyz = np.array([sample(body, q) for q in patch["uv"]])
+    selected = faces[keep]
+    physical = xyz[selected]
+    dx = physical[:, 1:] - physical[:, :1]
+    normal = np.linalg.norm(np.cross(dx[:, 0], dx[:, 1]), axis=1)
+    if np.min(normal) < 1e-8:
+        raise ValueError("Bozuk yüzey üçgeni.")
+    projected = flat[selected]
+    weight = (
+        areas[keep]
+        * np.linalg.det(projected[:, 1:] - projected[:, :1])
+        / np.linalg.det(xy[selected][:, 1:] - xy[selected][:, :1])
+    )
+    basis, _ = metric_frame(np.asarray(patch["uv"]), xyz, selected, np.ones(len(keep)))
+    metrics, total = audit(flat, selected, basis, weight / np.linalg.det(basis @ projected), p["grain"])
+    scores = np.max(
+        abs(metrics[:, :3]) / [initial["limit"], initial["limit"], initial["shearLimit"]], axis=1
+    )
+    k = int(scores.argmax())
+    worst = int(keep[k])
+    cell = cells[worst]
+    geom = max(
+        (g for g in getattr(cell, "geoms", [cell]) if g.geom_type == "Polygon"), key=lambda g: g.area
+    )
+    marker = list(geom.representative_point().coords[0])
+    path = list(geom.exterior.coords)
+    surface = mapping(table(p), [marker, *path])
+    warp, weft, shear, dilation = map(float, abs(metrics).max(axis=0))
+    report = dict(
+        method=initial["method"],
+        grain=p["grain"],
+        ease=initial["ease"],
+        warp=warp,
+        weft=weft,
+        shear=shear,
+        area=dilation,
+        limit=initial["limit"],
+        shearLimit=initial["shearLimit"],
+        totalArea=total,
+        local=metrics[k].tolist(),
+        count=len(keep),
+        worst=worst,
+        marker=marker,
+        cell=path,
+        point=surface[0],
+        surface=surface[1:],
+        failed=bool(scores[k] > 1),
+    )
+    comp = initial.get("comparison")
+    if comp and shape.covers(Point(comp["marker"])):
+        report["comparison"] = comp
+    missing = max(0.0, shape.area - covered)
+    return dict(
+        result, status="partial" if missing > 1e-4 else "mapped", outside_mm2=missing, report=report
+    )

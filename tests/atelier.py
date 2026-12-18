@@ -15,6 +15,7 @@ out = Path(sys.argv[1]).resolve()
 out.mkdir()
 record = "--video" in sys.argv
 alt = "--alt" in sys.argv
+mount = "--assembly" in sys.argv
 procs = []
 log = (out / "servers.log").open("w")
 
@@ -234,6 +235,66 @@ def run(page):
     go(home)
     click("new")
     snap("empty")
+    if "--partial" in sys.argv:
+        for x, y, u, v in [(110, 155, 300, 415), (385, 140, 535, 255), (390, 285, 510, 430)]:
+            mode("rect")
+            point(board(x, y))
+            point(board(u, v))
+        choose("panel", 0)
+        choose("edge", 1)
+        click("notch")
+        click("save")
+        download("file").rename(out / "start.json")
+        for j in (1, 2):
+            choose("panel", 0)
+            choose("edge", 1)
+            p.fill("#from", str(10 if j == 1 else 50))
+            p.fill("#to", str(50 if j == 1 else 90))
+            click("first")
+            choose("panel", j)
+            choose("edge", 3)
+            p.fill("#from", "10")
+            p.fill("#to", "90")
+            click("second")
+            p.check("#reverse")
+            click("sew", True)
+            assert "farkı" in p.inner_text("#status")
+            snap("decision" + str(j))
+            p.get_by_text("Yedir", exact=True).click()
+            wait()
+        snap("partial")
+        mode("slash")
+        point(board(160, 226))
+        point(board(215, 226))
+        click("cut")
+        snap("split")
+        click("tick")
+        snap("partial-solve")
+        download("journal")
+        click("save")
+        packet = json.loads(download("file").read_bytes())
+        d = packet["recipe"]
+        assert len(d["panels"]) == 4 and len(d["seams"]) == 3
+        assert all(s["ease"] and s["b"][2] > s["b"][3] for s in d["seams"])
+        assert sum(len(e.get("marks", [])) for panel in d["panels"] for e in panel["edges"]) == 1
+        with (out / "cli.log").open("wb") as file:
+            subprocess.run(
+                [
+                    sys.executable,
+                    root / "assembly.py",
+                    "start.json",
+                    "--ops",
+                    "operations.json",
+                    "--out",
+                    "replayed",
+                ],
+                cwd=out,
+                stdout=file,
+                check=True,
+            )
+        assert json.loads((out / "replayed" / "design.json").read_bytes()) == packet
+        verify(download("export").read_bytes(), packet)
+        return
     if "--views" in sys.argv:
         import dressform as form
 
@@ -295,7 +356,7 @@ def run(page):
             and max(math.dist(a, b) for a, b in zip(side, patch["outline"])) < 0.01
         )
         snap("side-to-back")
-        for name in ("atelier-v2", "atelier-dart"):
+        for name in ("atelier-v2", "atelier-dart", "wander-front", "wander-back"):
             p.set_input_files("#upload", root / "examples" / (name + ".json"))
             wait()
             p.set_input_files("#upload", root / "examples" / (name + ".zip"))
@@ -305,7 +366,8 @@ def run(page):
             click("leave")
         return
     if "--form" in sys.argv:
-        click("save")
+        if not mount:
+            click("save")
         choose("avatar", 5 if alt else 1)
         if alt:
             click("rear")
@@ -362,39 +424,161 @@ def run(page):
             point(screen(96, 182))
         click("focus3")
         p.check("#self")
-        click("run")
-        p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
-        pause(1250)
-        click("run")
-        assert "adım" in p.inner_text("#live")
-        snap("contact")
-        click("reset")
-        if not alt:
-            click("home")
-            mode("style")
-            point(screen(23, 221))
-            point(screen(50, 232))
-            click("focus3")
-            snap("style")
-            click("cutsew")
-            snap("joined")
-            joined = int(p.inner_text("#live").split()[3])
-            assert "4 parça" in p.inner_text("#meta")
-            p.locator("#pairs .row").last.get_by_text("Sök").click()
-            wait()
-            snap("apart")
-            assert int(p.inner_text("#live").split()[3]) < joined
+        if mount:
+            import numpy as np
+
+            def tick():
+                click("reset")
+                with p.expect_response(lambda r: r.url.endswith("/step")) as response:
+                    click("tick")
+                reply = response.value
+                assert reply.status == 200
+                req = reply.request.post_data_json
+                assert req["mode"] == "continuous"
+                return req["mesh"], np.frombuffer(reply.body(), dtype="<f8").reshape(-1, 8)
+
+            choose("panel", 0)
+            click("print")
+            click("save")
+            assert version(1)
+            initial = read("ada", 1)
+            download("file").rename(out / "start.json")
+            snap("initial")
+            choose("edge", 0 if alt else 2)
+            target = round(float(p.input_value("#mm"))) + 5
+            p.fill("#mm", str(target))
+            click("resize")
+            assert abs(float(p.input_value("#mm")) - target) < 0.01
+            click("remeasure")
+            print("current", p.inner_text("#metrics"))
+            snap("resized")
+            if not alt:
+                choose("panel", 1)
+                choose("edge", 3)
+                click("notch")
+                click("home")
+                mode("style")
+                point(screen(23, 221))
+                point(screen(50, 232))
+                click("focus3")
+                snap("style")
+                click("cutsew")
+                snap("joined")
+                assert "4 parça" in p.inner_text("#meta")
+                p.fill("#depth", "32")
+                p.press("#depth", "Tab")
+                wait()
+                p.locator("#pairs .row").last.get_by_text("Sök").click()
+                wait()
+                snap("apart")
+                free, freeframe = tick()
+                snap("released")
+                click("sew")
+                snap("restored")
+            mesh, positions = tick()
+            snap("computed")
+            click("save")
+            assert version(2)
+            download("journal")
+            assert read("ada", 1) == initial
+            saved = download("file").rename(out / "edited.json")
+            packet = json.loads(saved.read_bytes())
+            pattern = download("export").rename(out / "edited.zip")
+            plan = verify(pattern.read_bytes(), packet)
+            if not alt:
+                ops = json.loads((out / "operations.json").read_bytes())["operations"]
+                assert ops[-1]["id"] == ops[-2]["id"] and ops[-1]["kind"] == "sew"
+                key = ops[-1]["id"]
+                assert key not in free["bindings"] and len(mesh["bindings"][key]) > 1
+
+                def gap(m, frame):
+                    flat = {a["id"]: a for a in m["parts"]}
+
+                    def nearest(node):
+                        a = next(
+                            x for x in mesh["parts"] if x["offset"] <= node < x["offset"] + len(x["xy"])
+                        )
+                        q = a["xy"][node - a["offset"]]
+                        part = flat[a["id"]]
+                        # Compare identical material points even if seam samples disappeared.
+                        edge = next(op[1] for op in [ops[-1]["a"], ops[-1]["b"]] if op[0] == a["id"])
+                        seq = part["edges"][edge]
+                        for u, v in zip(seq, seq[1:]):
+                            x, y = np.array(part["xy"])[[u, v]]
+                            dif = y - x
+                            t = np.clip((q - x) @ dif / (dif @ dif), 0, 1)
+                            if np.linalg.norm(q - (x + t * dif)) < 1e-6:
+                                return (1 - t) * frame[part["offset"] + u, :3] + t * frame[
+                                    part["offset"] + v, :3
+                                ]
+                        raise AssertionError((q, seq))
+
+                    return np.mean(
+                        [np.linalg.norm(nearest(i) - nearest(j)) for i, j in mesh["bindings"][key]]
+                    )
+
+                print("8 steps mm, free/sewn", gap(free, freeframe), gap(mesh, positions))
+                assert gap(free, freeframe) > gap(mesh, positions) + 1
+            cmd = [
+                sys.executable,
+                root / "assembly.py",
+                "start.json",
+                "--ops",
+                "operations.json",
+                "--out",
+                "replayed",
+                "--steps",
+                "8",
+                "--contact",
+                "continuous",
+            ]
+            with (out / "cli.log").open("wb") as file:
+                subprocess.run(cmd, cwd=out, stdout=file, check=True)
+            result = out / "replayed"
+            actual = json.loads((result / "design.json").read_bytes())
+            assert actual == packet, (actual["source"], packet["source"])
+            assert verify((result / "pattern.zip").read_bytes(), actual) == plan
+            assert json.loads((result / "metrics.json").read_bytes())["checksum"] == packet["source"]
+            delta = np.max(
+                np.abs(np.asarray(json.loads((result / "frame.json").read_bytes())["nodes"]) - positions)
+            )
+            print("CLI version, frame error mm", packet["source"], delta)
+            assert delta < 1e-6
+        else:
             click("run")
             p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
-            pause(700)
+            pause(1250)
             click("run")
-            snap("free")
-            click("undo")
-            click("redo")
-            for _ in range(4):
-                click("undo")
+            assert "adım" in p.inner_text("#live")
+            snap("contact")
             click("reset")
-            assert "3 parça · 2 dikiş" in p.inner_text("#meta")
+            if not alt:
+                click("home")
+                mode("style")
+                point(screen(23, 221))
+                point(screen(50, 232))
+                click("focus3")
+                snap("style")
+                click("cutsew")
+                snap("joined")
+                joined = int(p.inner_text("#live").split()[3])
+                assert "4 parça" in p.inner_text("#meta")
+                p.locator("#pairs .row").last.get_by_text("Sök").click()
+                wait()
+                snap("apart")
+                assert int(p.inner_text("#live").split()[3]) < joined
+                click("run")
+                p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+                pause(700)
+                click("run")
+                snap("free")
+                click("undo")
+                click("redo")
+                for _ in range(4):
+                    click("undo")
+                click("reset")
+                assert "3 parça · 2 dikiş" in p.inner_text("#meta")
+
     else:
         mode("curve")
         contour = (
@@ -579,15 +763,19 @@ def run(page):
             choose("panel", 2)
             click("origin")
             snap("assembled")
-    choose("panel", 0)
-    click("print")
-    click("save")
+    if not mount:
+        choose("panel", 0)
+        click("print")
+        click("save")
     assert version(2)
     original = read("ada", 2)
     if "--form" in sys.argv:
         panels = original["design"]["panels"]
-        assert all(t["pins"] for t in panels)
-        assert (len(panels), len(original["design"]["seams"])) == ((1, 0) if alt else (3, 2))
+        if mount:
+            assert len(panels) == (1 if alt else 4)
+        else:
+            assert all(t["pins"] for t in panels)
+            assert (len(panels), len(original["design"]["seams"])) == ((1, 0) if alt else (3, 2))
         if not alt:
             c = next(t["report"]["comparison"] for t in panels if "comparison" in t["report"])
             assert abs(c["after"][0]) < abs(c["before"][0]) * 0.4
@@ -678,10 +866,11 @@ def run(page):
     choose("edge", edge_no)
     assert float(p.input_value("#mm")) == old
     snap("original")
-    if alt:
+    if alt or mount:
         p.set_input_files("#upload", path)
         wait(True)
         assert "seçili sürüme" in p.inner_text("#status")
+    if alt:
         p.set_input_files("#upload", root / "examples/stripe.json")
         wait()
         snap("legacy")

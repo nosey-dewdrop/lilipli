@@ -6,16 +6,22 @@ import design, workshop, physics, production
 
 
 def replay(packet, journal=None):
-    if packet.get("format") != "lilipli-workshop-2":
+    if not isinstance(packet, dict) or packet.get("format") != "lilipli-workshop-2":
         raise ValueError("Atölye belgesi seçin.")
     d = design.unpack(packet)
     batch = journal if journal is not None else {"source": packet["source"], "operations": []}
-    if batch["source"] != packet["source"] or not isinstance(batch["operations"], list):
+    if (
+        not isinstance(batch, dict)
+        or batch.get("source") != packet["source"]
+        or not isinstance(batch.get("operations"), list)
+    ):
         raise ValueError("İşlemler başka sürüme ait.")
     result = workshop.operate(d)
     events = []
     for i, op in enumerate(batch["operations"], 1):
         try:
+            if not isinstance(op, dict):
+                raise ValueError("İşlem geçersiz.")
             result = workshop.operate(wire(result["design"]), op)
             if result.get("proposal"):
                 raise ValueError("Açınım sapması yüksek. Alanı düzeltin.")
@@ -30,7 +36,12 @@ def replay(packet, journal=None):
     if events:
         # Use the same portable numeric representation as the browser JSON save.
         data = design.revision(wire(result["design"]), parent)
-        doc = design.seal(data, packet["version"] + 1, packet["version"])
+        target = batch.get("version", packet["version"] + 1)
+        if type(target) != int or target <= packet["version"]:
+            raise ValueError("Hedef sürüm geçersiz.")
+        doc = design.seal(data, target, packet["version"])
+        if "checksum" in batch and doc["checksum"] != batch["checksum"]:
+            raise ValueError("Tekrar edilen belge hedef sürümden farklı.")
         packet = design.workshop_packet(doc, packet["remix"])
     else:
         doc = dict(schema=2, design=d, version=packet["version"], checksum=packet["source"])
@@ -54,7 +65,11 @@ def inspect(state):
         checksum=doc["checksum"],
         unit="mm",
         pieces=[
-            dict(id=p["id"], edges_mm={k: l.length for k, l in workshop.paths(p).items()})
+            dict(
+                id=p["id"],
+                measurement=m["measurements"][p["id"]],
+                edges_mm={k: l.length for k, l in workshop.paths(p).items()},
+            )
             for p in doc["design"]["panels"]
         ],
         seams=[

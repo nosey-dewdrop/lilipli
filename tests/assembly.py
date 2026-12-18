@@ -150,6 +150,7 @@ def intervals():
     w.cut(d, p["id"], [[75, 85], [130, 85]], False)
     assert len(d["seams"]) == 3 and sum(len(q.get("darts", [])) for q in d["panels"]) == 1
     assert sum(len(e.get("marks", [])) for q in d["panels"] for e in q["edges"]) == 2
+    binding_check(d, w.mesh(d))
     assert not w.mesh(d)["issues"]
     doc = dict(design=d, version=1, schema=2, checksum="a" * 64)
     blob = export.package(doc)
@@ -167,7 +168,70 @@ def intervals():
     print("split seam intervals, notch transfer, dart, fold, allowance and open contour passed")
 
 
+def contracts():
+    import assembly, design, json, tempfile
+
+    packet = json.loads((root / "examples/wander-front.json").read_bytes())
+    original = copy.deepcopy(packet)
+    seam = packet["recipe"]["seams"][0]
+    key = seam["id"]
+    detach = dict(kind="unsew", id=key)
+    resew = dict(seam, kind="sew")
+
+    def replay(*ops):
+        return assembly.replay(packet, dict(source=packet["source"], operations=list(ops)))
+
+    state = replay(detach, resew)
+    assert key not in state["events"][0]["bindings"] and state["events"][1]["bindings"][key] > 0
+    assert next(t for t in state["packet"]["recipe"]["seams"] if t["id"] == key) == seam
+    assert packet == original and state["document"]["source"] == packet["source"]
+    reject(lambda: replay(detach, detach))
+    reject(lambda: replay(dict(kind="resize", panel=seam["a"][0], edge=seam["a"][1], mm=-1)))
+    reject(lambda: replay(detach, dict(resew, b=[seam["b"][0], "gone", 0, 1])))
+    reject(lambda: replay(detach, dict(resew, ease="yes")))
+    reject(lambda: assembly.replay(packet, dict(source="0" * 64, operations=[detach])))
+    conflict = replay(detach, dict(resew, b=[*seam["b"][:2], 0, 0.25], ease=False))
+    pending = conflict["mesh"]["decisions"]
+    assert pending[0]["id"] == key and pending[0]["delta_mm"] > 1
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "invalid"
+        reject(lambda: assembly.export(conflict, target))
+        assert not target.exists()
+    assert packet == original
+    p = packet["recipe"]["panels"][0]
+    e = p["edges"][2]
+    base = dict(panel=p["id"], edge=e["id"])
+    initial = replay()["mesh"]["measurements"][p["id"]]
+    result = replay(dict(kind="resize", mm=162, **base))
+    now = result["mesh"]["measurements"][p["id"]]
+    assert abs(now["area_mm2"] - initial["area_mm2"]) > 1
+    assert now["status"] == "partial" and now["outside_mm2"] > 0
+    assert abs(assembly.inspect(result)["pieces"][0]["edges_mm"][e["id"]] - 162) < 0.01
+    print(
+        "independent revision, invalid input, explicit ease decision and uncovered area mm²",
+        now["outside_mm2"],
+    )
+
+
+def binding_check(d, m):
+    parts = {q["id"]: q for q in m["parts"]}
+    links = {(a, b) for a, b, length, k in m["links"] if length == 0 and k == 1}
+    for s in d["seams"]:
+        pairs = m["bindings"][s["id"]]
+        assert pairs and set(map(tuple, pairs)) <= links
+        for side, indices in zip(("a", "b"), zip(*pairs)):
+            pid, e, a, b = s[side]
+            part = parts[pid]
+            path = w.paths(next(q for q in d["panels"] if q["id"] == pid))[e]
+            for i, node in enumerate(indices):
+                t = a + (b - a) * i / (len(pairs) - 1)
+                j = node - part["offset"]
+                assert j in part["edges"][e]
+                assert math.dist(part["xy"][j], path.interpolate(t, normalized=True).coords[0]) < 1e-5
+
+
 if __name__ == "__main__":
+    contracts()
     physical()
     surface()
     intervals()

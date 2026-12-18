@@ -697,6 +697,8 @@ def join(d, ids):
         "Masada ortak kenarlı ve çakışmayan iki parça seçin.",
     )
     q = child(old[0], merged, " +")
+    if old[0].get("patch") != old[1].get("patch") or old[1].get("mappingLost"):
+        q["mappingLost"] = True
     q["pins"] += old[1]["pins"]
     return rebind(d, old, [q])
 
@@ -833,6 +835,7 @@ def mesh(d):
     links.extend([a, b, 0, 1] for a, b in joins)
     require(len(nodes) <= 12000, "Daha seyrek bir ağ kullanın.")
     return dict(
+        measurements={p["id"]: tailor.current(p, boundary(p)) for p in d["panels"]},
         parts=parts,
         nodes=nodes,
         links=links,

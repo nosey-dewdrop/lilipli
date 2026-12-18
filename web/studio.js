@@ -13,7 +13,9 @@ let proposal = [],
   previous = null
 function reports() {
   if (proposal.length) return proposal.filter((p) => p.report.failed)
-  return D.panels.filter((p) => p.patch && (p.id === pid || p.report.comparison))
+  return D.panels
+    .map((p) => ({ ...p, report: M.measurements[p.id].report }))
+    .filter((p) => p.report && (p.id === pid || p.report.comparison))
 }
 function summary() {
   const out = $('dev'),
@@ -23,14 +25,20 @@ function summary() {
   const comp = ps.find((p) => p.report.comparison)?.report.comparison
   const signed = (v) => v.map((n, i) => n.toFixed(2) + (i === 2 ? '°' : '%')).join(' / ')
   const top =
-    !proposal.length && panel()?.patch
-      ? panel().report
+    !proposal.length && M.measurements[pid]?.report
+      ? M.measurements[pid].report
       : ps.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
-  out.classList.toggle('error', !!proposal.length)
+  out.classList.toggle('error', !!proposal.length || top.failed)
   out.textContent =
     (top.method || 'arap').toUpperCase() +
     ' · ' +
-    (proposal.length ? 'Taslak · sınır aşıldı' : 'İlk açınım') +
+    (proposal.length
+      ? 'Taslak · sınır aşıldı'
+      : top.failed
+        ? 'Güncel · sınır aşıldı'
+        : M.measurements[pid]?.status === 'partial'
+          ? 'Kısmi ölçüm'
+          : 'Güncel') +
     ' · ' +
     (top.worst + 1) +
     '. üçgen\nÇözgü / atkı / kayma / alan\n' +
@@ -148,7 +156,9 @@ function carry(result, op) {
     }
   }
 }
-let journal = null
+let journal = null,
+  lastBatch = null
+const batch = () => (dirty ? journal : lastBatch)
 async function rebuild(d, op = null, history = true) {
   stop()
   const result = await api('build', { design: d, op })
@@ -211,6 +221,7 @@ async function load(data) {
   previous = null
   detached = null
   doc = data
+  lastBatch = null
   journal = data.version ? { source: data.checksum, operations: [] } : null
   dirty = !data.version
   undo = []
@@ -261,6 +272,10 @@ $('versions').onchange = () =>
   })
 click('save', async () => {
   doc = await api('commit', { design: D, parent: doc.version || doc.legacy || null, checksum: doc.checksum })
+  lastBatch =
+    journal?.operations.length && !D.trace
+      ? { ...journal, version: doc.version, checksum: doc.checksum }
+      : null
   journal = { source: doc.checksum, operations: [] }
   dirty = false
   draw()
@@ -268,11 +283,11 @@ click('save', async () => {
 })
 click('journal', () => {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(journal)], { type: 'application/json' }))
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(batch())], { type: 'application/json' }))
   a.download = 'operations.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
-  say('İşlemler · ' + journal.operations.length)
+  say('İşlemler · ' + batch().operations.length)
 })
 click('open', () => $('upload').click())
 $('upload').onchange = () =>
@@ -350,7 +365,7 @@ function draw() {
     [['', 'Sürümler'], ...versions.toReversed().map((n) => [n, 'v' + n])],
     doc.version || doc.legacy || '',
   )
-  $('journal').disabled = !journal?.operations.length || !!D.trace
+  $('journal').disabled = !batch()?.operations.length || !!D.trace
   for (const id of ['file', 'export', 'publish']) $(id).disabled = dirty || !doc.version
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
@@ -422,17 +437,19 @@ function draw() {
       $('intake').value = dart.width
       $('dartDepth').value = dart.depth
     }
-    const r = p.report
-    $('metrics').textContent = r
-      ? 'İlk açınım % · çözgü ' +
-        r.warp.toFixed(2) +
-        ' · atkı ' +
-        r.weft.toFixed(2) +
-        ' · alan ' +
-        r.area.toFixed(2) +
-        ' · çevre ' +
-        r.length.toFixed(2)
-      : ''
+    const now = M.measurements[pid]
+    $('metrics').textContent =
+      'Çevre ' +
+      now.perimeter_mm.toFixed(2) +
+      ' mm · ' +
+      now.area_mm2.toFixed(1) +
+      ' mm²' +
+      (now.status === 'partial'
+        ? ' · ' + now.outside_mm2.toFixed(2) + ' mm² eşleme dışında. Sınırı düzeltip yeniden ölçün.'
+        : now.reason
+          ? ' · ' + now.reason
+          : '')
+    $('metrics').classList.toggle('error', ['partial', 'unmapped'].includes(now.status))
   }
   pairs()
   table()
@@ -460,6 +477,8 @@ function pairs() {
         (i + 1) +
         ' · ' +
         M.lengths[i].map((x) => x.toFixed(2)).join(' / ') +
+        ' Δ ' +
+        Math.abs(M.lengths[i][0] - M.lengths[i][1]).toFixed(2) +
         ' mm' +
         (s.ease ? ' ~' : '')
       show.onclick = () => {
@@ -1182,8 +1201,8 @@ async function simulate(once = false) {
   let steps = 0
   try {
     while (token === epoch) {
-      const held=grab?.held
-      const prior=held!=null ? M.nodes[held].slice(0,3) : null
+      const held = grab?.held
+      const prior = held != null ? M.nodes[held].slice(0, 3) : null
       const r = await fetch('/step', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1200,7 +1219,7 @@ async function simulate(once = false) {
       M.nodes.forEach((v, i) => {
         if (grab?.held !== i && v[6]) for (let j = 0; j < 6; j++) v[j] = arr[i * 8 + j]
       })
-      if(held!=null && grab?.held===held) M.nodes[held].splice(3,3,...prior)
+      if (held != null && grab?.held === held) M.nodes[held].splice(3, 3, ...prior)
       steps += 8
       const gap = M.joins.reduce(
         (s, [a, b]) => s + Math.hypot(...M.nodes[a].slice(0, 3).map((x, i) => x - M.nodes[b][i])),
@@ -1226,6 +1245,12 @@ async function simulate(once = false) {
     }
   }
 }
+click('remeasure', async () => {
+  const fresh = await api('build', { design: D })
+  M.measurements = fresh.mesh.measurements
+  draw()
+  say($('metrics').textContent)
+})
 click('tick', () => simulate(true))
 $('run').onclick = () => (running ? stop() : simulate())
 click('reset', () => rebuild(D, null, false))
@@ -1375,7 +1400,7 @@ canvas.onpointerdown = (e) => {
       v = M.nodes[pos]
     grab = { ...start, p, base: v.slice(), delta: [0, 0, 0] }
     if (tool === 'pull') {
-      v.splice(3,3,...v.slice(0,3))
+      v.splice(3, 3, ...v.slice(0, 3))
       grab.held = pos
       v[6] = 0
       simulate()
@@ -1423,7 +1448,7 @@ canvas.onpointermove = (e) => {
     for (let j = 0; j < 3; j++) v[j + 3] = v[j] = base[j] + delta[j]
   }
   if (grab.all) grab.all.forEach((base, i) => move(M.nodes[grab.p.offset + i], base))
-  else for(let j=0;j<3;j++)M.nodes[grab.held][j]=grab.base[j]+delta[j]
+  else for (let j = 0; j < 3; j++) M.nodes[grab.held][j] = grab.base[j] + delta[j]
   space.frame()
 }
 canvas.onpointerup = canvas.onpointercancel = () => {
@@ -1440,7 +1465,7 @@ canvas.onpointerup = canvas.onpointercancel = () => {
     )
   else {
     const v = M.nodes[g.held]
-    v.splice(3,3,...v.slice(0,3))
+    v.splice(3, 3, ...v.slice(0, 3))
     v[6] = g.base[6]
     if (!v[6]) {
       v.splice(0, 6, ...g.base.slice(0, 6))

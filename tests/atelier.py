@@ -696,6 +696,62 @@ def run(page):
             click("tick", True)
             assert "öz teması" in p.inner_text("#status")
             assert read("ada", 1)["design"] == packet["recipe"]
+            p.uncheck("#self")
+            click("reset")
+            click("clearPins")
+            point(screen(-120, 214))
+            for key, value in [("mass", "215"), ("grain", "17")]:
+                p.fill("#" + key, value)
+                p.press("#" + key, "Tab")
+                wait()
+            click("print")
+            click("save")
+            revised = json.loads(download("file").rename(out / "grain.json").read_bytes())
+            assert revised["version"] == 2
+            q = revised["recipe"]["panels"][0]
+            assert q["grain"] == 17 and q["mass"] == 215 and q["print"] and len(q["pins"]) == 1
+            assert q["pins"] != packet["recipe"]["panels"][0]["pins"]
+            assert read("ada", 1)["design"] == packet["recipe"]
+            download("journal")
+            plan = verify(download("export").rename(out / "grain.zip").read_bytes(), revised)
+            click("reset")
+            with p.expect_response(lambda r: r.url.endswith("/step")) as ev:
+                click("tick")
+            click("strain")
+            snap("grain")
+            import numpy as np
+
+            with (out / "cli.log").open("wb") as file:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        root / "assembly.py",
+                        "cloth.json",
+                        "--ops",
+                        "operations.json",
+                        "--solver",
+                        "nedo-compact",
+                        "--out",
+                        "replayed",
+                    ],
+                    cwd=out,
+                    stdout=file,
+                    check=True,
+                )
+            folder = out / "replayed"
+            assert json.loads((folder / "design.json").read_bytes()) == revised
+            assert verify((folder / "pattern.zip").read_bytes(), revised) == plan
+            simulated = json.loads((folder / "frame.json").read_bytes())
+            assert simulated["solver"] == "nedo-compact"
+            assert (
+                np.max(
+                    abs(
+                        np.array(simulated["nodes"])
+                        - np.frombuffer(ev.value.body(), dtype="<f8").reshape(-1, 8)
+                    )
+                )
+                < 1e-6
+            )
             return
         movements = []
         if "--pull" in sys.argv:

@@ -984,7 +984,56 @@ def _operate(d, op):
         elif k == "place":
             find(d["panels"], op["panel"], "Parça")["pose"] = vec(op["pose"], 5)
         elif k == "pin":
-            find(d["panels"], op["panel"], "Parça")["pins"] = op["points"]
+            p = find(d["panels"], op["panel"], "Parça")
+            if "point" in op:
+                require("points" not in op, "Tek bir iğne işlemi seçin.")
+                q = vec(op["point"])
+                # Toggle by material point. Vertex indices change on remeshing.
+                part_mesh = find(mesh(d)["parts"], p["id"], "Parça")
+                xy = part_mesh["xy"]
+
+                def nearest(a):
+                    return min(range(len(xy)), key=lambda i: math.dist(a, xy[i]))
+
+                j = nearest(q)
+                require(math.dist(q, xy[j]) < 1e-5, "İğne bu ağda bulunamadı.")
+                if j in part_mesh["pins"]:
+                    p["pins"] = [a for a in p["pins"] if nearest(a) != j]
+                else:
+                    p["pins"].append(xy[j])
+            else:
+                points = op["points"]
+                require(type(points) == list and len(points) <= 12000, "İğne listesi geçersiz.")
+                shape = boundary(p).buffer(0.001)
+                require(all(shape.covers(Point(vec(q))) for q in points), "İğne kumaşın dışında.")
+                p["pins"] = points
+        elif k == "properties":
+            p = find(d["panels"], op["panel"], "Parça")
+            changes = op["values"]
+            require(type(changes) == dict and changes, "Özellik seçin.")
+            for key, value in changes.items():
+                if key == "print":
+                    require(type(value) == bool, "Baskı seçimi geçersiz.")
+                elif key in ("name", "color"):
+                    require(type(value) == str, "Parça bilgisi geçersiz.")
+                elif key == "fold":
+                    require(
+                        value is None or any(e["id"] == value for e in p["edges"]),
+                        "Kat kenarı geçersiz.",
+                    )
+                else:
+                    require(
+                        key in ("grain", "mass", "stretch", "bend", "allowance", "count")
+                        and type(value) in (float, int),
+                        "Sayısal özellik geçersiz.",
+                    )
+                p[key] = value
+        elif k == "delete":
+            pid = find(d["panels"], op["panel"], "Parça")["id"]
+            d["panels"] = [p for p in d["panels"] if p["id"] != pid]
+            d["seams"] = [s for s in d["seams"] if pid not in (s["a"][0], s["b"][0])]
+            if d.get("trace", {}).get("id") == pid:
+                del d["trace"]
         elif k == "create":
             p = part([e["a"] for e in op["edges"]], f"Parça {len(d['panels']) + 1}")
             for e, v in zip(p["edges"], op["edges"]):

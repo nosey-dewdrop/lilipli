@@ -576,14 +576,13 @@ function pairs() {
   )
 }
 const props = ['name', 'allowance', 'count', 'grain', 'color', 'mass', 'stretch', 'bend']
+const properties = (values) => rebuild(D, { kind: 'properties', panel: pid, values })
 for (const key of [...props, 'print'])
   $(key).onchange = () =>
     locked(() =>
-      edit(
-        (d, p) =>
-          (p[key] =
-            key === 'print' ? $(key).checked : ['color', 'name'].includes(key) ? $(key).value : num(key)),
-      ),
+      properties({
+        [key]: key === 'print' ? $(key).checked : ['color', 'name'].includes(key) ? $(key).value : num(key),
+      }),
     )
 for (const [i, key] of ['depth', 'yaw', 'roll'].entries())
   $(key).onchange = () =>
@@ -612,13 +611,7 @@ function checkFree(d, p, e) {
   if (d.seams.some((s) => [s.a, s.b].some((r) => r[0] === p.id && r[1] === e.id)))
     throw Error('Önce bu kenardaki dikişi sökün.')
 }
-click('delete', () =>
-  edit((d) => {
-    d.panels = d.panels.filter((q) => q.id !== pid)
-    d.seams = d.seams.filter((s) => s.a[0] !== pid && s.b[0] !== pid)
-    if (d.trace?.id === pid) delete d.trace
-  }),
-)
+click('delete', () => pid && rebuild(D, { kind: 'delete', panel: pid }))
 for (const [id, kind] of [
   ['bendEdge', 'bend'],
   ['straight', 'straight'],
@@ -638,7 +631,7 @@ for (const id of ['dart', 'removeDart'])
 click('notch', () =>
   rebuild(D, { kind: 'notch', panel: pid, edge: eid, marks: edge(panel()).marks?.length ? [] : [0.5] }),
 )
-click('onFold', () => edit((d, p, e) => (p.fold = p.fold === eid ? null : eid)))
+click('onFold', () => properties({ fold: panel().fold === eid ? null : eid }))
 click('resize', () => rebuild(D, { kind: 'resize', panel: pid, edge: eid, mm: num('mm') }))
 click('add', () =>
   edit((d, p, e) => {
@@ -1525,11 +1518,7 @@ click('remeasure', async () => {
 click('tick', () => simulate(true))
 $('run').onclick = () => (running ? stop() : simulate())
 click('reset', () => rebuild(D, null, false))
-click('clearPins', () =>
-  edit((d, p) => {
-    if (p) p.pins = []
-  }),
-)
+click('clearPins', () => pid && rebuild(D, { kind: 'pin', panel: pid, points: [] }))
 click('fold', () => {
   clearLoad()
   if (!pid) return
@@ -1658,13 +1647,7 @@ canvas.onpointerdown = (e) => {
     return
   }
   if (tool === 'pin') {
-    locked(() =>
-      edit((d, q) => {
-        if (p.pins.includes(i))
-          q.pins = q.pins.filter((a) => dist(a, p.xy[i]) > Math.min(...p.xy.map((b) => dist(a, b))) + 0.001)
-        else q.pins.push(p.xy[i])
-      }),
-    )
+    locked(() => rebuild(D, { kind: 'pin', panel: p.id, point: p.xy[i] }))
     return
   }
   if (tool === 'pull' || tool === 'move') {

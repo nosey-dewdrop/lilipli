@@ -6,7 +6,7 @@ import numpy as np
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
-import assembly, dressform, physics, production
+import assembly, dressform, physics, production, workshop
 
 
 def known():
@@ -89,7 +89,34 @@ def compare(folder):
     start = np.array(mesh["nodes"])
     pins = start[:, 6] == 0
     assert pins.any() and (~pins).any()
+    d = packet["recipe"]
     immutable = copy.deepcopy(mesh)
+    free = workshop.operate(d, dict(kind="pin", panel=part["id"], points=[]))["mesh"]
+    dy = v = 0
+    for _ in range(8):
+        v = v * start[0, 7] + 9810 / 240**2
+        dy += v
+    for solver in ("native", "nedo", "nedo-compact"):
+        xyz = physics.step(free, 8, solver=solver)[:, :3]
+        err = np.linalg.norm(xyz - start[:, :3] - [0, dy, 0], axis=1)
+        print("discrete free fall", solver, "expected mm", dy, "max mm", err.max())
+        assert err.max() < (1e-6 if solver == "native" else 0.1)
+    for op in [
+        dict(kind="pin", point=[-9000, -9000]),
+        dict(kind="properties", values={"id": "x"}),
+        dict(kind="properties", values={"print": "yes"}),
+        dict(kind="properties", values={"mass": -10}),
+        dict(kind="properties", values={"grain": True}),
+        dict(kind="pin", points=[[8000, 8000]]),
+    ]:
+        before = copy.deepcopy(d)
+        try:
+            workshop.operate(d, dict(op, panel=part["id"]))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(op)
+        assert before == d
     report = {}
     solutions = {}
     for solver in ["native", "nedo", "nedo-compact"]:

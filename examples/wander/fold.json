@@ -1,0 +1,176 @@
+{
+  "VF-fast": {
+    "discrete": {
+      "crossings": 1,
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6134170582517982,
+      "AdditiveCCD": {
+        "hit": true,
+        "toi_bound": 0.44997450830600716
+      },
+      "TightInclusionCCD": {
+        "hit": true,
+        "toi_bound": 0.4999937415122986
+      }
+    },
+    "continuous": {
+      "crossings": 0,
+      "signed_mm": 2.0,
+      "min_gap_mm": 2.0,
+      "sampling_bound_mm": 0.000732716883414451,
+      "median_ms": 1.568458043038845,
+      "AdditiveCCD": {
+        "hit": false,
+        "toi_bound": null
+      },
+      "TightInclusionCCD": {
+        "hit": false,
+        "toi_bound": null
+      }
+    }
+  },
+  "VF-slow": {
+    "discrete": {
+      "crossings": 0,
+      "signed_mm": 2.0,
+      "min_gap_mm": 2.0,
+      "sampling_bound_mm": 5.306989780549972e-05,
+      "median_ms": 1.6904579242691398
+    },
+    "continuous": {
+      "crossings": 0,
+      "signed_mm": 2.0,
+      "min_gap_mm": 2.0,
+      "sampling_bound_mm": 5.306989780549972e-05,
+      "median_ms": 1.6572499880567193
+    }
+  },
+  "VF-clear": {
+    "discrete": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 59.799965072043854,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.555000082589686
+    },
+    "continuous": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 59.799965072043854,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6814159462228417
+    }
+  },
+  "VF-neighbor": {
+    "discrete": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6083749942481518
+    },
+    "continuous": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6745829489082098
+    }
+  },
+  "EE-fast": {
+    "discrete": {
+      "crossings": 1,
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6034169821068645,
+      "AdditiveCCD": {
+        "hit": true,
+        "toi_bound": 0.44997450830600705
+      },
+      "TightInclusionCCD": {
+        "hit": true,
+        "toi_bound": 0.4999937415122986
+      }
+    },
+    "continuous": {
+      "crossings": 0,
+      "signed_mm": 4.496372886667356,
+      "min_gap_mm": 2.0587711205744874,
+      "sampling_bound_mm": 0.0013518355153378792,
+      "median_ms": 1.61725003272295,
+      "AdditiveCCD": {
+        "hit": false,
+        "toi_bound": null
+      },
+      "TightInclusionCCD": {
+        "hit": false,
+        "toi_bound": null
+      }
+    }
+  },
+  "EE-slow": {
+    "discrete": {
+      "crossings": 0,
+      "signed_mm": 1.5999999999999996,
+      "min_gap_mm": 1.5999999999999996,
+      "sampling_bound_mm": 9.984473659704391e-05,
+      "median_ms": 1.6603749245405197
+    },
+    "continuous": {
+      "crossings": 0,
+      "signed_mm": 2.1001896016577297,
+      "min_gap_mm": 2.000167320425409,
+      "sampling_bound_mm": 7.652887965097107e-05,
+      "median_ms": 1.635042019188404
+    }
+  },
+  "EE-clear": {
+    "discrete": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 58.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6522920923307538
+    },
+    "continuous": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 58.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6942920628935099
+    }
+  },
+  "EE-neighbor": {
+    "discrete": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6135830665007234
+    },
+    "continuous": {
+      "signed_mm": -8.0,
+      "min_gap_mm": 0.0,
+      "sampling_bound_mm": 0.001953235647300927,
+      "median_ms": 1.6602500109001994
+    }
+  },
+  "moving": {
+    "discrete": {
+      "fold_probe_mm": -7.9999999650489695,
+      "pull_probe_mm": -8.0,
+      "median_ms": 1.7315830336883664,
+      "free_lip_mm": [
+        -8.00000000000129,
+        -7.999999999998428,
+        -7.99999999996574
+      ]
+    },
+    "continuous": {
+      "fold_probe_mm": 2.5505811014920163,
+      "pull_probe_mm": 2.018583988497534,
+      "median_ms": 1.780834048986435,
+      "free_lip_mm": [
+        1.9999873260306809,
+        2.024414257163965,
+        2.020574147610131
+      ]
+    }
+  }
+}

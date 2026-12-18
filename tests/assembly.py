@@ -17,16 +17,11 @@ def reject(f):
     raise AssertionError("Expected validation failure")
 
 
+import physics
+
+
 def step(m):
-    n = len(m["nodes"])
-    frame = [n, len(m["links"]), len(m["profile"]), 12]
-    for row in m["nodes"] + m["links"] + m["profile"]:
-        frame.extend(row)
-    data = struct.pack("<%dd" % len(frame), *frame)
-    result = subprocess.run(
-        [root / "target/release/lilipli", "--step"], input=data, capture_output=True, check=True
-    )
-    return list(struct.iter_unpack("<8d", result.stdout)) if len(result.stdout) == n * 64 else None
+    return list(map(tuple, physics.step(m, 12)))
 
 
 def physical():

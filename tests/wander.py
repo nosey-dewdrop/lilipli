@@ -20,33 +20,11 @@ def rejects(fn):
     raise AssertionError("Invalid input accepted")
 
 
+import physics
+
+
 def step(m, self_contact=False, ticks=8):
-    body = m["body"]
-    vertices, triangles = body["vertices"], body["faces"]
-    faces = [np.add(face, p["offset"]) for p in m["parts"] for face in p["faces"]]
-    payload = np.concatenate(
-        [
-            np.ravel(v)
-            for v in (
-                [len(m["nodes"]), len(m["links"]), 65, ticks],
-                m["nodes"],
-                m["links"],
-                [len(vertices), len(triangles), len(faces), int(self_contact)],
-                vertices,
-                triangles,
-                faces,
-            )
-        ]
-    ).astype("<f8")
-    res = subprocess.run(
-        [root / "target/release/lilipli", "--step"],
-        input=payload.tobytes(),
-        capture_output=True,
-        check=True,
-    )
-    state = np.frombuffer(res.stdout, dtype="<f8").reshape(-1, 8)
-    assert state.shape == np.shape(m["nodes"]) and np.isfinite(state).all()
-    return state
+    return physics.step(m, ticks, "discrete" if self_contact else "off")
 
 
 def penetration(m, rows):
@@ -99,24 +77,7 @@ def body_test(d):
         import igl
 
         profile = w.profile(1)
-        payload = np.concatenate(
-            [
-                np.ravel(v)
-                for v in (
-                    [len(m["nodes"]), len(m["links"]), len(profile), 8],
-                    m["nodes"],
-                    m["links"],
-                    profile,
-                )
-            ]
-        ).astype("<f8")
-        res = subprocess.run(
-            [root / "target/release/lilipli", "--step"],
-            input=payload.tobytes(),
-            capture_output=True,
-            check=True,
-        )
-        old = np.frombuffer(res.stdout, dtype="<f8").reshape(-1, 8)
+        old = physics.step(dict(m, profile=profile, body=None), 8)
 
         def clearance(rows):
             free = rows[rows[:, 6] > 0, :3]

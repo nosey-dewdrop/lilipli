@@ -6,6 +6,14 @@ import math
 import dressform as tailor
 import re
 import uuid
+from contextvars import ContextVar
+from itertools import count
+from design import digest
+
+# A replayed topology change must yield the same descendants. Outside a
+# transaction standalone constructors still allocate fresh IDs.
+_transaction = ContextVar("topology", default=None)
+
 from copy import deepcopy
 from bisect import bisect_right
 from shapely import (
@@ -21,6 +29,10 @@ from shapely.ops import split
 
 
 def uid():
+    tx = _transaction.get()
+    if tx:
+        namespace, seq = tx
+        return "p" + uuid.uuid5(namespace, str(next(seq))).hex[:16]
     return "p" + uuid.uuid4().hex[:12]
 
 
@@ -701,7 +713,12 @@ def mesh(d):
             key = p["id"], dart["edge"]
             half = dart["width"] / lines[key].length / 2
             extra[key].update([dart.get("center", 0.5) + sign * half for sign in (-1, 1)])
+    decisions = []
     for s, lens in zip(d["seams"], lengths):
+        if abs(lens[0] - lens[1]) > 1 and not s["ease"]:
+            decisions.append(
+                dict(id=s["id"], delta_mm=abs(lens[0] - lens[1]), choices=["resize", "ease"])
+            )
         n = max(1, math.ceil(max(lens) / 22))
         for i in range(n + 1):
             pair = []
@@ -709,7 +726,7 @@ def mesh(d):
                 t = x + (y - x) * i / n
                 extra[pid, e].add(t)
                 pair.append((pid, e, t))
-            samples.append(pair)
+            samples.append((s["id"], pair))
     nodes = []
     links = []
     parts = []
@@ -807,10 +824,12 @@ def mesh(d):
             )
         )
     joins = dartlinks
-    for pair in samples:
+    bindings = {s["id"]: [] for s in d["seams"]}
+    for sid, pair in samples:
         a, b = [idx[k] if k in idx else idx[k[0], k[1], 1] for k in pair]
         if a != b:
             joins.append([a, b])
+            bindings[sid].append([a, b])
     links.extend([a, b, 0, 1] for a, b in joins)
     require(len(nodes) <= 12000, "Daha seyrek bir ağ kullanın.")
     return dict(
@@ -819,6 +838,8 @@ def mesh(d):
         links=links,
         joins=joins,
         lengths=lengths,
+        bindings=bindings,
+        decisions=decisions,
         issues=issues,
         profile=profile(d["avatar"]) if d["avatar"] and not d.get("form") else [],
         lscm=tailor.has_igl(),
@@ -826,12 +847,98 @@ def mesh(d):
     )
 
 
-def operate(d, op):
+def find(items, key, kind):
+    item = next((v for v in items if v["id"] == key), None)
+    require(item is not None, kind + " bulunamadı · " + str(key))
+    return item
+
+
+def resize(p, e, length):
+    require(
+        type(length) in (float, int) and 0 < length < 10000, "Uzunluk pozitif ve mm cinsinden olmalı."
+    )
+    edges = p["edges"]
+    end = edges[(edges.index(e) + 1) % len(edges)]
+    for _ in range(5):
+        old = LineString(edge_path(e, end["a"])).length
+        if abs(old - length) < 1e-6:
+            return
+
+        def scale(q):
+            return [a + (b - a) * length / old for a, b in zip(e["a"], q)]
+
+        end["a"] = scale(end["a"])
+        if e.get("c"):
+            e["c"] = scale(e["c"])
+    require(abs(LineString(edge_path(e, end["a"])).length - length) < 0.01, "Eğri ölçüsü yakınsamadı.")
+
+
+def operate(d, op=None):
+    if op is not None:
+        require(isinstance(op, dict) and isinstance(op.get("kind"), str), "İşlem geçersiz.")
+    token = None
+    if op and op["kind"] in ("cut", "join", "sew", "split", "flatten", "create"):
+        seed = digest([[p["id"] for p in d["panels"]], [s["id"] for s in d["seams"]], op])
+        token = _transaction.set((uuid.UUID(hex=seed[:32]), count()))
+    try:
+        return _operate(d, deepcopy(op))
+    except (KeyError, IndexError, StopIteration, TypeError) as exc:
+        raise ValueError("Eksik veya geçersiz işlem alanı.") from exc
+    finally:
+        if token is not None:
+            _transaction.reset(token)
+
+
+def _operate(d, op):
     d = deepcopy(d)
     validate(d)
     if op:
         k = op["kind"]
-        if k == "create":
+        if k in ("resize", "notch", "bend", "straight", "dart"):
+            p = find(d["panels"], op["panel"], "Parça")
+            e = find(p["edges"], op["edge"], "Kenar")
+            if k == "resize":
+                resize(p, e, op["mm"])
+            elif k == "notch":
+                e["marks"] = op["marks"]
+            elif k == "dart":
+                p["darts"] = [a for a in p.get("darts", []) if a["edge"] != e["id"]]
+                if not op.get("remove"):
+                    p["darts"].append(dict(edge=e["id"], width=op["width"], depth=op["depth"]))
+            else:
+                for key in ("knots", "weights", "c"):
+                    e.pop(key, None)
+                if k == "bend":
+                    a, b = e["a"], p["edges"][(p["edges"].index(e) + 1) % len(p["edges"])]["a"]
+                    e["c"] = vec(
+                        op.get(
+                            "control",
+                            [
+                                (a[0] + b[0]) / 2 + 0.24 * (b[1] - a[1]),
+                                (a[1] + b[1]) / 2 - 0.24 * (b[0] - a[0]),
+                            ],
+                        )
+                    )
+        elif k in ("unsew", "ease"):
+            s = find(d["seams"], op["id"], "Dikiş")
+            if k == "unsew":
+                d["seams"].remove(s)
+            else:
+                s["ease"] = op["ease"]
+        elif k == "sew":
+            require(type(op.get("reverse", False)) == bool, "Dikiş yönü geçersiz.")
+            b = op["b"]
+            if op.get("reverse"):
+                b = [*b[:2], b[3], b[2]]
+            s = seam(op["a"], b, op.get("ease", False))
+            if "id" in op:
+                s["id"] = op["id"]
+            d["seams"].append(s)
+        elif k == "place":
+            find(d["panels"], op["panel"], "Parça")["pose"] = vec(op["pose"], 5)
+        elif k == "pin":
+            find(d["panels"], op["panel"], "Parça")["pins"] = op["points"]
+        elif k == "create":
             p = part([e["a"] for e in op["edges"]], f"Parça {len(d['panels']) + 1}")
             for e, v in zip(p["edges"], op["edges"]):
                 if "c" in v:

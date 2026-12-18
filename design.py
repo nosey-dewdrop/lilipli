@@ -79,3 +79,15 @@ def workshop_packet(doc,remix=False):
               origin=doc.get('origin'),remix=remix,recipe=doc['design'])
     if doc.get('credit'):data['credit']=doc['credit']
     return dict(data,digest=digest(data))
+
+def revision(recipe, parent=None):
+    """Common ancestry for editor saves and offline replay of a local revision."""
+    data=dict(schema=2,design=recipe)
+    if parent:
+        data.update(source=parent['checksum'],origin=parent.get('origin') or parent['checksum'])
+        if parent.get('credit'):data['credit']=parent['credit']
+    return data
+
+def seal(data,version,parent):
+    doc=dict(data,version=version,parent=parent)
+    return dict(doc,checksum=digest(doc))

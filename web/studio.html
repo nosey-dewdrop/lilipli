@@ -9,7 +9,8 @@
     <select id="versions" aria-label="Kayıtlar"></select>
     <button id="save" class="solid">Sürüm kaydet</button>
     <button id="open">Aç · JSON / ZIP</button><input id="upload" type="file" accept=".json,.zip" hidden />
-    <button id="file">Tasarımı indir</button><button id="export">Kalıp paketi ↓</button
+    <button id="journal" title="Son kayıttan beri montaj işlemleri">İşlemleri indir</button
+    ><button id="file">Tasarımı indir</button><button id="export">Kalıp paketi ↓</button
     ><button id="social">Keşfet · Paylaş</button>
   </header>
   <div id="bar"><span id="status" role="status">Atölye açılıyor…</span><span id="meta"></span></div>
@@ -25,7 +26,8 @@
           <option value="classic">Dönel</option>
           <option value="anny-1">Anny · 0.6.2</option>
         </select>
-        <button id="run" class="solid">▷ Başlat</button><button id="reset">Yerleşim</button>
+        <button id="run" class="solid">▷ Başlat</button><button id="tick">8 adım</button
+        ><button id="reset">Yerleşim</button>
       </h2>
       <nav id="threeTools">
         <button data-mode="orbit">Döndür</button><button data-mode="pick">Seç</button

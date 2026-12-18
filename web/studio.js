@@ -8,6 +8,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
 const len = (ls) => ls.slice(1).reduce((s, x, i) => s + dist(ls[i], x), 0)
 const space = new Space($('scene')),
   svg = $('map')
+let detached = null
 let proposal = [],
   previous = null
 function reports() {
@@ -147,6 +148,7 @@ function carry(result, op) {
     }
   }
 }
+let journal = null
 async function rebuild(d, op = null, history = true) {
   stop()
   const result = await api('build', { design: d, op })
@@ -161,7 +163,12 @@ async function rebuild(d, op = null, history = true) {
   if (op?.kind === 'flatten' || !result.design.regions.length) previous = null
   if (history) {
     carry(result, op)
-    undo.push([D, pid, eid])
+    undo.push([D, pid, eid, journal])
+    if (journal) {
+      const withoutTrace = ({ trace, ...rest }) => JSON.stringify(rest)
+      if (withoutTrace(d) !== withoutTrace(D) || (!op && !d.trace)) journal = null
+      else if (op) journal = { ...journal, operations: [...journal.operations, copy(op)] }
+    }
     if (undo.length > 80) undo.shift()
     redo = []
     dirty = true
@@ -202,7 +209,9 @@ async function edit(fn, op = null) {
 async function load(data) {
   if (!data.design) data = await api('studio', { version: data.version })
   previous = null
+  detached = null
   doc = data
+  journal = data.version ? { source: data.checksum, operations: [] } : null
   dirty = !data.version
   undo = []
   redo = []
@@ -252,9 +261,18 @@ $('versions').onchange = () =>
   })
 click('save', async () => {
   doc = await api('commit', { design: D, parent: doc.version || doc.legacy || null, checksum: doc.checksum })
+  journal = { source: doc.checksum, operations: [] }
   dirty = false
   draw()
   say('v' + doc.version + ' kaydedildi · ' + doc.checksum.slice(0, 10))
+})
+click('journal', () => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(journal)], { type: 'application/json' }))
+  a.download = 'operations.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  say('İşlemler · ' + journal.operations.length)
 })
 click('open', () => $('upload').click())
 $('upload').onchange = () =>
@@ -280,8 +298,9 @@ for (const [id, ext] of [
 for (const id of ['undo', 'redo'])
   click(id, async () => {
     const [src, dest] = id === 'undo' ? [undo, redo] : [redo, undo],
-      [d, p, e] = src.at(-1)
-    dest.push([D, pid, eid])
+      [d, p, e, j] = src.at(-1)
+    dest.push([D, pid, eid, journal])
+    journal = j?.source === doc.checksum ? j : null
     src.pop()
     pid = p
     eid = e
@@ -331,6 +350,7 @@ function draw() {
     [['', 'Sürümler'], ...versions.toReversed().map((n) => [n, 'v' + n])],
     doc.version || doc.legacy || '',
   )
+  $('journal').disabled = !journal?.operations.length || !!D.trace
   for (const id of ['file', 'export', 'publish']) $(id).disabled = dirty || !doc.version
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
@@ -338,7 +358,7 @@ function draw() {
   $('quality').hidden = !M.body
   $('method').options[1].disabled = !M.lscm
   $('method').options[1].textContent = M.lscm ? 'LSCM · libigl' : 'LSCM · kurulu değil'
-  $('contact').hidden = !M.body
+  $('contact').hidden = !!M.profile.length
   summary()
   $('avatar').value =
     D.form === 'anny-1'
@@ -452,13 +472,19 @@ function pairs() {
       b.onclick = () =>
         locked(async () => {
           A = B = null
-          await edit((d) => d.seams.splice(i, 1))
+          await rebuild(D, { kind: 'unsew', id: s.id })
+          A = s.a
+          B = s.b
+          $('reverse').checked = false
+          $('gather').checked = s.ease
+          detached = s
+          draw()
         })
       row.append(show, b)
-      if (!s.ease && Math.abs(M.lengths[i][0] - M.lengths[i][1]) > 1) {
+      if (M.decisions.some((q) => q.id === s.id)) {
         const accept = document.createElement('button')
         accept.textContent = 'Yedir'
-        accept.onclick = () => locked(() => edit((d) => (d.seams[i].ease = true)))
+        accept.onclick = () => locked(() => rebuild(D, { kind: 'ease', id: s.id, ease: true }))
         row.append(accept)
       }
       return row
@@ -476,7 +502,14 @@ for (const key of [...props, 'print'])
       ),
     )
 for (const [i, key] of ['depth', 'yaw', 'roll'].entries())
-  $(key).onchange = () => locked(() => edit((d, p) => (p.pose[i + 2] = num(key) * (i ? Math.PI / 180 : 1))))
+  $(key).onchange = () =>
+    locked(() =>
+      rebuild(D, {
+        kind: 'place',
+        panel: pid,
+        pose: panel().pose.map((v, k) => (k === i + 2 ? num(key) * (i ? Math.PI / 180 : 1) : v)),
+      }),
+    )
 $('panel').onchange = () => select($('panel').value)
 $('edge').onchange = () => select(pid, $('edge').value)
 for (const b of document.querySelectorAll('[data-mode]'))
@@ -502,42 +535,27 @@ click('delete', () =>
     if (d.trace?.id === pid) delete d.trace
   }),
 )
-click('bendEdge', () =>
-  edit((d, p, e) => {
-    const a = e.a,
-      b = next(p, e).a
-    delete e.weights
-    delete e.knots
-    e.c = mid(a, b)
-    e.c[0] += (b[1] - a[1]) * 0.24
-    e.c[1] -= (b[0] - a[0]) * 0.24
-  }),
-)
-click('straight', () =>
-  edit((d, p, e) => {
-    delete e.c
-    delete e.knots
-    delete e.weights
-  }),
-)
+for (const [id, kind] of [
+  ['bendEdge', 'bend'],
+  ['straight', 'straight'],
+])
+  click(id, () => rebuild(D, { kind, panel: pid, edge: eid }))
 for (const id of ['dart', 'removeDart'])
   click(id, () =>
-    edit((d, p) => {
-      p.darts = (p.darts || []).filter((a) => a.edge !== eid)
-      if (id === 'dart') p.darts.push({ edge: eid, width: num('intake'), depth: num('dartDepth') })
+    rebuild(D, {
+      kind: 'dart',
+      panel: pid,
+      edge: eid,
+      width: num('intake'),
+      depth: num('dartDepth'),
+      remove: id === 'removeDart',
     }),
   )
-click('notch', () => edit((d, p, e) => (e.marks = e.marks?.length ? [] : [0.5])))
-click('onFold', () => edit((d, p, e) => (p.fold = p.fold === eid ? null : eid)))
-click('resize', () =>
-  edit((d, p, e) => {
-    const k = num('mm') / len(line(pid, eid))
-    if (k <= 0) throw Error('Uzunluk pozitif olmalı.')
-    const b = next(p, e)
-    b.a = mid(e.a, b.a, k)
-    if (e.c) e.c = mid(e.a, e.c, k)
-  }),
+click('notch', () =>
+  rebuild(D, { kind: 'notch', panel: pid, edge: eid, marks: edge(panel()).marks?.length ? [] : [0.5] }),
 )
+click('onFold', () => edit((d, p, e) => (p.fold = p.fold === eid ? null : eid)))
+click('resize', () => rebuild(D, { kind: 'resize', panel: pid, edge: eid, mm: num('mm') }))
 click('add', () =>
   edit((d, p, e) => {
     checkFree(d, p, e)
@@ -623,7 +641,7 @@ click('copy', async () => {
   })
   select(D.panels.at(-1).id)
 })
-click('origin', () => edit((d, p) => (p.pose = [0, 0, 0, 0, 0])))
+click('origin', () => rebuild(D, { kind: 'place', panel: pid, pose: [0, 0, 0, 0, 0] }))
 click('mirror', () =>
   edit((d, p) => {
     const x = p.edges.reduce((a, e) => a + e.a[0], 0) / p.edges.length
@@ -655,13 +673,13 @@ for (const id of ['first', 'second'])
 const reverse = ([p, e, a, b]) => [p, e, b, a]
 $('reverse').onchange = () => table()
 click('sew', async () => {
-  await edit((d) =>
-    d.seams.push({ id: uid(), a: A, b: $('reverse').checked ? reverse(B) : B, ease: $('gather').checked }),
-  )
-  A = B = null
+  const op = { kind: 'sew', a: A, b: B, reverse: $('reverse').checked, ease: $('gather').checked }
+  if (detached && A === detached.a && B === detached.b && !D.seams.some((s) => s.id === detached.id))
+    op.id = detached.id
+  await rebuild(D, op)
+  A = B = detached = null
   draw()
 })
-
 // Table coordinates and seam intervals stay in the material frame.
 function along(pts, t) {
   let remain = t * len(pts)
@@ -1156,7 +1174,7 @@ for (const id of ['cut', 'cutsew'])
     await rebuild(d, { kind: 'cut', panel: D.trace.id, points: D.trace.points, sew: id === 'cutsew' })
   })
 
-async function simulate() {
+async function simulate(once = false) {
   if (!M.nodes.length || running) return
   const token = ++epoch
   running = true
@@ -1164,34 +1182,16 @@ async function simulate() {
   let steps = 0
   try {
     while (token === epoch) {
-      const body = M.body
-      const faces = body ? M.parts.flatMap((p) => p.faces.map((f) => f.map((i) => i + p.offset))) : []
-      const contact = body
-        ? [
-            body.vertices.length,
-            body.faces.length,
-            faces.length,
-            Number($('self').checked),
-            ...body.vertices.flat(),
-            ...body.faces.flat(),
-            ...faces.flat(),
-          ]
-        : M.profile.flat()
-      const data = new Float64Array([
-        M.nodes.length,
-        M.links.length,
-        body ? 65 : M.profile.length,
-        8,
-        ...M.nodes.flat(),
-        ...M.links.flat(),
-        ...contact,
-      ])
       const r = await fetch('/step', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: data,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mesh: M,
+          ticks: 8,
+          mode: $('self').checked && !M.profile.length ? 'discrete' : 'off',
+        }),
       })
-      if (!r.ok) throw Error('Fizik adımı başarısız.')
+      if (!r.ok) throw Error((await r.json()).error)
       const arr = new Float64Array(await r.arrayBuffer())
       if (token !== epoch) return
       if (arr.length !== M.nodes.length * 8) throw Error('Fizik çıktısı eksik.')
@@ -1210,6 +1210,10 @@ async function simulate() {
         ' bağ' +
         (M.joins.length ? ' · Δ ' + (gap / M.joins.length).toFixed(1) + ' mm' : '')
       space.frame()
+      if (once) {
+        stop()
+        return
+      }
       await new Promise(requestAnimationFrame)
     }
   } catch (err) {
@@ -1219,6 +1223,7 @@ async function simulate() {
     }
   }
 }
+click('tick', () => simulate(true))
 $('run').onclick = () => (running ? stop() : simulate())
 click('reset', () => rebuild(D, null, false))
 click('clearPins', () =>
@@ -1425,7 +1430,10 @@ canvas.onpointerup = canvas.onpointercancel = () => {
     if (g.updated) locked(() => rebuild(g.updated))
     return
   }
-  if (g.all) locked(() => edit((d, p) => g.delta.forEach((v, i) => (p.pose[i] += v))))
+  if (g.all)
+    locked(() =>
+      rebuild(D, { kind: 'place', panel: pid, pose: panel().pose.map((v, i) => v + (g.delta[i] || 0)) }),
+    )
   else {
     const v = M.nodes[g.held]
     v[6] = g.base[6]

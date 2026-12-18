@@ -2,7 +2,7 @@
 import argparse, hashlib, json, os, re, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from design import pack, unpack, inputs, validate as validate_recipe, digest
+from design import revision, seal, pack, unpack, inputs, validate as validate_recipe, digest
 def estimate_available():
     return (ROOT/'hem-model.json').is_file() and (ROOT/'estimate.py').is_file()
 
@@ -50,8 +50,7 @@ def versions():
 
 def save(data, parent):
     n = max(versions(), default=0)+1
-    result = dict(data, version=n, parent=parent)
-    result['checksum'] = checksum(result)
+    result = seal(data,n,parent)
     with tempfile.NamedTemporaryFile(dir=DATA,delete=False) as tmp:
         path = Path(tmp.name)
         tmp.write(json.dumps(result,separators=(',',':'),allow_nan=False).encode())
@@ -158,14 +157,12 @@ def request(route,body):
                 if packet['format']=='lilipli-workshop-2':return restore(packet)
                 return dict(design=w.migrate(compute(**unpack(packet))),version=None,source=packet['source'])
             parent=body.get('parent')
-            data=dict(schema=2,design=body['design'])
-            w.mesh(data['design'])
+            old=None
+            w.mesh(body['design'])
             if parent:
                 old=read(parent)
                 if old['checksum']!=body['checksum']:raise ValueError('Kaynak sürüm değişmiş.')
-                data.update(source=old['checksum'],origin=old.get('origin') or old['checksum'])
-                if old.get('credit'):data['credit']=old['credit']
-            return save(data,parent)
+            return save(revision(body['design'],old),parent)
         if route=='/open':
             nums = [n for n in versions() if read(n)['schema']==1]
             if not nums:
@@ -242,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         if host not in (f'localhost:{port}',f'127.0.0.1:{port}') or \
            self.headers.get('Origin') not in (None,'http://'+host) or \
-           self.headers.get_content_type() != ('application/octet-stream' if self.path in ('/step','/measure') else 'application/json'):
+           self.headers.get_content_type() != ('application/octet-stream' if self.path=='/measure' else 'application/json'):
             return self.send_error(403)
         try:
             size = int(self.headers['Content-Length'])
@@ -255,9 +252,11 @@ class Handler(BaseHTTPRequestHandler):
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
             if self.path=='/step':
-                proc=subprocess.run([ENGINE,'--step'],input=self.rfile.read(size),capture_output=True,timeout=5)
-                if proc.returncode:raise ValueError('Fizik çerçevesi geçersiz.')
-                return self.send(200,proc.stdout,'application/octet-stream')
+                from physics import step
+                req=json.loads(self.rfile.read(size))
+                if req['ticks']!=8:raise ValueError('Canlı adım sekiz olmalı.')
+                frame=step(req['mesh'],req['ticks'],req['mode'])
+                return self.send(200,frame.tobytes(),'application/octet-stream')
             body=json.loads(self.rfile.read(size))
             if self.path=='/reference':
                 import base64

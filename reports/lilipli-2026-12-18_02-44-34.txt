@@ -1,0 +1,46 @@
+lilipli · mac connection and lowercase english · 18 december 2026
+
+open the following link in safari on your own mac, outside the remote desktop.
+https://github.com/nosey-dewdrop/lilipli
+
+choose “download mac connection (zip)” at the top of the readme. open downloads in finder, extract the archive and double-click lilipli.command. choose the remote mac by number if it is listed. enter your password only in your own macos password prompt. do not send it in chat.
+
+direct download
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/00a33bbde47e05c6b9d9209d984508f11eff2ecd/examples/lilipli-mac.zip
+source
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/00a33bbde47e05c6b9d9209d984508f11eff2ecd/lilipli-ssh
+
+the helper is unsigned. if macos reports an unidentified developer, check apple’s guidance and the source before deciding whether to open it. do not run a file flagged as damaged or harmful. if it still fails, send just the exact message with any personal details hidden.
+https://support.apple.com/en-us/102445
+
+once connected open http://127.0.0.1:18765 in your own browser. leave terminal running. the helper uses a previously trusted direct ssh connection, saves the password in the local keychain and reconnects after network drops. it does not manage a separate codex desktop connection. your own mac, its finder prompt and its real keychain remain unverified.
+
+the download was fetched again, unpacked on macos and compared with the tracked source. the zip contains one executable. the older helper used local port 18765 while the studio accepted requests on 8765 only. this caused http 403 after loading the page. the server now explicitly accepts the forwarded loopback origin. port 18765 changed from 403 to 200, port 8765 stayed at 200 and port 18766 remained blocked. the live studio is running with this fix. the active codex session stayed open.
+
+an independent loopback ssh test used an isolated server, the real macos ssh client, a simulated keychain and chromium. it selected the server from the menu, drew a panel in the forwarded studio, saved and reopened v1, then reconnected after a forced disconnect. an unrecognized server and a rejected password stopped the helper. this does not establish why a file failed to open on a different computer.
+
+project language
+both studios, new panel names, controls, errors, assembly labels, pattern annotations, the mac helper, documentation and new reports use lowercase english. file formats, case-sensitive identifiers, third-party notices, earlier reports, historical recordings and saved user content were preserved.
+
+recording
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/studio.mp4
+preview
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/studio.png
+editable design and matching pattern
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/design.json
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/pattern.zip
+local remix and matching pattern
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/remix.json
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/6c2f68c0309b51304357e94ce61dc8e0ce500c32/examples/studio/remix.zip
+
+the normal browser path and cli replay produced the same revision. rust, swift and wasm matched across 232 nodes after eight steps. the original edge measured 149 mm and the independent remix measured 161 mm. all five archived packages retained their panel names, measurements and seams. the maximum local warp strain in the front example remains 48.51%. physical fit and real mobile hardware remain unverified.
+
+code 00a33bb · studio evidence 6c2f68c · tunnel fix 3939ab9
+
+run from the project directory with a fresh output directory. the remote server is already active. the launch command is only for a later restart.
+./setup-export
+cargo build --offline --locked --release
+.venv/bin/python tests/language.py
+.venv/bin/python tests/tunnel.py
+.venv/bin/python assembly.py examples/studio/start.json --ops examples/studio/operations.json --contact continuous --steps 8 --out target/studio
+./launch --actor ada --port 8765 --tunnel-port 18765

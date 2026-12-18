@@ -452,6 +452,23 @@ def run(page):
             click("remeasure")
             print("current", p.inner_text("#metrics"))
             snap("resized")
+            if "--extend" in sys.argv:
+                assert p.locator("[data-gap]").count() > 0
+                click("extend")
+                snap("preview")
+                click("cancelExt")
+                assert p.locator("[data-gap]").count() > 0
+                click("extend")
+                click("confirmExt")
+                assert p.locator("[data-gap]").count() == 0
+                assert p.locator("[data-extension]").count() > 0
+                click("undo")
+                assert p.locator("[data-gap]").count() > 0
+                click("redo")
+                click("remeasure")
+                assert "Bağlı" in p.inner_text("#metrics") and "dışında" not in p.inner_text("#metrics")
+                assert abs(float(p.input_value("#mm")) - target) < 0.01
+                snap("extended")
             if not alt:
                 choose("panel", 1)
                 choose("edge", 3)
@@ -863,6 +880,9 @@ def run(page):
     pause(800)
     assert abs(float(p.input_value("#mm")) - target) < 0.1
     click("notch")
+    if "--extend" in sys.argv and p.locator("#extend").is_visible():
+        click("extend")
+        click("confirmExt")
     click("save")
     snap("remix")
     changed = read("deniz", 2)

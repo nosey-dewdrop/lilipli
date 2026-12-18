@@ -144,6 +144,7 @@ export class Space {
         )
       for (const p of proposal) {
         const r = p.report
+        for (const loop of r.zones3 || []) stroke(loop.map(vec), 0x1b669b, true)
         stroke(r.surface.map(vec), 0xc45119)
         ball(vec(r.point), r.failed ? 0xd33a16 : 0xda841d, 9)
         if (r.comparison) ball(vec(r.comparison.point), 0x1981c0, 7)

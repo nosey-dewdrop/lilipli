@@ -937,6 +937,15 @@ def _operate(d, op):
             if "id" in op:
                 s["id"] = op["id"]
             d["seams"].append(s)
+        elif k == "extend":
+            panel = find(d["panels"], op["panel"], "Parça")
+            require(
+                d.get("form")
+                and panel.get("patch", {}).get("version") == d["form"]
+                and d["avatar"] == panel["patch"]["size"],
+                "Parçanın özgün mankenini seçin.",
+            )
+            tailor.extend(panel, boundary(panel))
         elif k == "place":
             find(d["panels"], op["panel"], "Parça")["pose"] = vec(op["pose"], 5)
         elif k == "pin":

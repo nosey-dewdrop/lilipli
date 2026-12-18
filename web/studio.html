@@ -118,7 +118,15 @@
           ><button id="delete">Parçayı sil</button>
         </div>
         <div id="metrics"></div>
-        <button id="remeasure">Yeniden ölç</button>
+        <div class="row">
+          <button id="remeasure">Yeniden ölç</button> <button id="extend" hidden>Yüzeye bağla</button>
+        </div>
+        <div id="extension" hidden>
+          <div id="prediction"></div>
+          <div class="row">
+            <button id="confirmExt" class="solid">Uygula</button><button id="cancelExt">Vazgeç</button>
+          </div>
+        </div>
         <div class="row">
           <select id="edge" aria-label="Kenar"></select
           ><input id="mm" aria-label="Kenar mm" type="number" step=".1" /><button id="resize">

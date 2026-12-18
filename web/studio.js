@@ -143,6 +143,7 @@ function click(id, fn) {
 // Resample temporary positions in material space. A cut can change vertex count,
 // panel IDs and seam constraints while the surface stays folded under the pen.
 function carry(result, op) {
+  if (op?.kind === 'extend') return
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   for (const target of result.mesh.parts) {
     const q = result.design.panels.find((o) => o.id === target.id)
@@ -173,9 +174,11 @@ function carry(result, op) {
 let journal = null,
   lastBatch = null
 const batch = () => (dirty ? journal : lastBatch)
-async function rebuild(d, op = null, history = true) {
+let extension = null
+async function rebuild(d, op = null, history = true, prepared = null) {
   stop()
-  const result = await api('build', { design: d, op })
+  const result = prepared || (await api('build', { design: d, op }))
+  extension = null
   proposal = result.proposal || []
   if (proposal.length) {
     previous = proposal.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
@@ -455,6 +458,10 @@ function draw() {
       $('dartDepth').value = dart.depth
     }
     const now = M.measurements[pid]
+    if (extension?.op.panel !== pid) extension = null
+    $('extend').hidden = now.status !== 'partial' || !!extension
+    $('extension').hidden = !extension
+    const extra = now.extension
     $('metrics').textContent =
       'Çevre ' +
       now.perimeter_mm.toFixed(2) +
@@ -466,11 +473,31 @@ function draw() {
         : now.reason
           ? ' · ' + now.reason
           : '')
+    if (extra)
+      $('metrics').textContent +=
+        ' · Bağlı ' +
+        extra.area_mm2.toFixed(2) +
+        ' mm² · ' +
+        extra.count +
+        ' üçgen · çözgü %' +
+        extra.warp.toFixed(2) +
+        ' · atkı %' +
+        extra.weft.toFixed(2) +
+        ' · kayma ' +
+        extra.shear.toFixed(2) +
+        '°'
     $('metrics').classList.toggle('error', ['partial', 'unmapped'].includes(now.status))
   }
   pairs()
   table()
-  space.build(D, M, pid, eid, active, reports())
+  space.build(
+    D,
+    M,
+    pid,
+    eid,
+    active,
+    extension ? [{ report: extension.result.mesh.measurements[pid].report }] : reports(),
+  )
 }
 function pairs() {
   const partLength = (r) => len(line(r[0], r[1])) * Math.abs(r[2] - r[3])
@@ -892,6 +919,20 @@ function table(preview = D) {
       2,
     ) + label([x + 25 * u, y + 29 * u], '100 mm')
   out += '<g pointer-events="none">'
+  if (!proposal.length && preview === D) {
+    const info = M.measurements[pid]
+    for (const ring of info?.uncovered || [])
+      out +=
+        '<polygon data-gap="1" points="' +
+        ring.join(' ') +
+        '" fill="#e4772d" fill-opacity=".72" stroke="#ad481d"/>'
+    const r = extension?.result.mesh.measurements[pid]?.report || info?.report
+    for (const ring of r?.zones || [])
+      out +=
+        '<polygon data-extension="1" points="' +
+        ring.join(' ') +
+        '" fill="#1a75b5" fill-opacity=".34" stroke="#1b669b"/>'
+  }
   for (const p of proposal.length ? proposal : reports()) {
     const r = p.report
     if (proposal.length)
@@ -1275,6 +1316,39 @@ async function simulate(once = false) {
     }
   }
 }
+click('extend', async () => {
+  stop()
+  const op = { kind: 'extend', panel: pid }
+  const result = await api('build', { design: D, op })
+  if (pid !== op.panel) return
+  const now = result.mesh.measurements[pid],
+    extra = now.extension
+  extension = { op, result }
+  $('prediction').textContent =
+    extra.area_mm2.toFixed(2) +
+    ' mm² · ' +
+    extra.count +
+    ' yeni üçgen. Çözgü %' +
+    extra.warp.toFixed(2) +
+    ' · atkı %' +
+    extra.weft.toFixed(2) +
+    ' · kayma ' +
+    extra.shear.toFixed(2) +
+    '°' +
+    (now.report.failed ? ' · Sınır aşıldı' : '')
+  draw()
+  say('Mavi alan önizleme. Düz kalıp ve dikişler korunacak.', now.report.failed)
+})
+click('cancelExt', () => {
+  extension = null
+  draw()
+  say('Önizleme kapatıldı.')
+})
+click('confirmExt', async () => {
+  if (!extension || extension.op.panel !== pid) return
+  await rebuild(D, extension.op, true, extension.result)
+  say($('metrics').textContent, M.measurements[pid].report.failed)
+})
 click('remeasure', async () => {
   const fresh = await api('build', { design: D })
   M.measurements = fresh.mesh.measurements

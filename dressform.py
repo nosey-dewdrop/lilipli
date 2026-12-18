@@ -231,14 +231,18 @@ def solve(uv, xyz, faces, weights, method="arap"):
         return candidate, basis, area
     if method != "arap":
         raise ValueError("Açınım yöntemi geçersiz.")
+    return relax(uv - uv[0], faces, basis, area, 1), basis, area
+
+
+def relax(flat, faces, basis, area, fixed):
     weighted = basis.transpose(0, 2, 1) * area[:, None, None]
-    stiffness = np.zeros((len(uv), len(uv)))
+    stiffness = np.zeros((len(flat), len(flat)))
     np.add.at(stiffness, (faces[:, :, None], faces[:, None, :]), weighted @ basis)
     try:
-        inverse = np.linalg.inv(stiffness[1:, 1:])
+        inverse = np.linalg.inv(stiffness[fixed:, fixed:])
     except np.linalg.LinAlgError:
         raise ValueError("Açınım bağlantısız. Bölgeyi ayırın.") from None
-    flat = uv - uv[0]
+    pins = stiffness[fixed:, :fixed] @ flat[:fixed]
     for _ in range(60):
         grad = basis @ flat[faces]
         c = grad[:, 0, 0] + grad[:, 1, 1]
@@ -247,12 +251,12 @@ def solve(uv, xyz, faces, weights, method="arap"):
         rotation = np.stack([c, s, -s, c], axis=1).reshape(-1, 2, 2) / norm[:, None, None]
         rhs = np.zeros_like(flat)
         np.add.at(rhs, faces, weighted @ rotation)
-        update = inverse @ rhs[1:]
-        error = np.max(np.abs(update - flat[1:]))
-        flat[1:] = update
+        update = inverse @ (rhs[fixed:] - pins)
+        error = np.max(np.abs(update - flat[fixed:]))
+        flat[fixed:] = update
         if error < 0.00005:
             break
-    return flat, basis, area
+    return flat
 
 
 def audit(flat, faces, basis, area, grain):
@@ -421,6 +425,16 @@ def validate_patch(p):
     t = xy[faces]
     if np.min(np.linalg.det(t[:, 1:] - t[:, :1])) <= 1e-7:
         raise ValueError("Ters veya bozuk açınım.")
+    if "extension" in data:
+        info = data["extension"]
+        if (
+            not isinstance(info, dict)
+            or info.get("method") != "fixed-arap-1"
+            or type(info.get("first")) is not int
+            or not 0 < info["first"] < len(faces)
+            or info.get("added") != len(faces) - info["first"]
+        ):
+            raise ValueError("Genişletme kaydı geçersiz.")
     if p["report"]["failed"]:
         raise ValueError("Çözümlenmemiş açınım.")
 
@@ -630,6 +644,136 @@ def current(p, shape):
     if comp and shape.covers(Point(comp["marker"])):
         report["comparison"] = comp
     missing = max(0.0, shape.area - covered)
+    if missing > 1e-4:
+        from shapely import union_all
+
+        zone = shape.difference(union_all(cells[keep]))
+        result["uncovered"] = [
+            list(g.exterior.coords)
+            for g in getattr(zone, "geoms", [zone])
+            if g.geom_type == "Polygon" and g.area > 1e-8
+        ]
+    if "extension" in patch:
+        first = patch["extension"]["first"]
+        selected = keep >= first
+        if selected.any():
+            w, v, s, a = map(float, abs(metrics[selected]).max(axis=0))
+            result["extension"] = dict(
+                area_mm2=float(areas[keep[selected]].sum()),
+                count=int(selected.sum()),
+                warp=w,
+                weft=v,
+                shear=s,
+                area=a,
+            )
+            report["zones"] = [
+                list(g.exterior.coords)
+                for i in keep[selected]
+                for g in getattr(cells[i], "geoms", [cells[i]])
+                if g.geom_type == "Polygon" and g.area > 1e-8
+            ]
+            report["zones3"] = [mapping(table(p), pts) for pts in report["zones"]]
     return dict(
         result, status="partial" if missing > 1e-4 else "mapped", outside_mm2=missing, report=report
     )
+
+
+def _adjacent(data, shape):
+    """Grow one regular-grid ring at exposed edges inside the material."""
+    from shapely import LineString
+    from collections import Counter
+
+    xy, _, faces = table({"patch": data})
+    coords = [tuple(q) for q in data["uv"]]
+    if len(set(coords)) != len(coords) or any(t % STEP for q in coords for t in q):
+        raise ValueError("Manken ızgarası eşlenemedi.")
+    edges = Counter(tuple(sorted((f[k], f[k - 1]))) for f in faces for k in range(3))
+    tips = set()
+    for (a, b), count in edges.items():
+        if count == 1 and shape.intersects(LineString(xy[[a, b]])):
+            tips.update((coords[a], coords[b]))
+    seen = {tuple(sorted(coords[i] for i in tri)) for tri in faces}
+    lookup = dict(zip(coords, range(len(coords))))
+    new = []
+    for x, y in sorted(tips):
+        for u in (x - STEP, x):
+            for v in (y - STEP, y):
+                if not 0 <= v < HEIGHT:
+                    continue
+                a, b, c, d = (u, v), (u + STEP, v), (u + STEP, v + STEP), (u, v + STEP)
+                for tri in ((a, b, c), (a, c, d)):
+                    key = tuple(sorted(tri))
+                    if (x, y) not in tri or key in seen:
+                        continue
+                    seen.add(key)
+                    new.append([lookup.setdefault(q, len(lookup)) for q in tri])
+    if not new or len(lookup) > 1300:
+        raise ValueError("Manken sınırına ulaşıldı. Kenarı daraltın veya bölün.")
+    uv = np.array(list(lookup), float)
+    extra = np.array(new, dtype=int)
+    orientation = np.linalg.det(uv[faces][:, 1:] - uv[faces][:, :1])
+    if np.all(orientation < 0):
+        extra = extra[:, [0, 2, 1]]
+    elif not np.all(orientation > 0):
+        raise ValueError("Tutarsız yüzey yönü.")
+    return uv, extra
+
+
+def extend(p, shape):
+    """Constrained ARAP in mm. Keep every accepted sample fixed, solve only new vertices."""
+    from shapely import polygons, union_all
+
+    before = current(p, shape)
+    if before["status"] != "partial":
+        raise ValueError("Kısmi bir manken eşlemesi seçin.")
+    data = p["patch"]
+    body = form(data["size"], data["version"])
+    grain = p["report"]["grain"]
+    angle = math.radians(grain)
+    u = np.array([math.cos(angle), math.sin(angle)])
+    ease = p["report"]["ease"] / 100
+    start = len(data["faces"])
+    for _ in range(10):
+        xy, _, faces = table(p)
+        n = len(xy)
+        uv, new = _adjacent(data, shape)
+        xyz = np.array([sample(body, q) for q in uv])
+        fixed = xy - ease / (1 + ease) * np.outer(xy @ u, u)
+        guess = np.vstack((fixed, np.array(mapping((uv[:n], fixed, faces), uv[n:])).reshape(-1, 2)))
+        basis, areas = metric_frame(uv, xyz, new, np.ones(len(new)))
+        plane = relax(guess, new, basis, areas, n) if len(uv) > n else guess
+        metrics, _ = audit(plane, new, basis, areas, grain)
+        material = plane + ease * np.outer(plane @ u, u)
+        material[:n] = xy
+        material[n:] = material[n:].round(9)
+        # Discard unused cells. Only supported material becomes a permanent correspondence.
+        cells = polygons(material[new])
+        keep = [i for i, cell in enumerate(cells) if cell.intersection(shape).area > 1e-8]
+        if not keep:
+            break
+        ids = sorted(set(new[keep].flat) - set(range(n)))
+        index = {v: i + n for i, v in enumerate(ids)}
+        remap = [[index.get(i, int(i)) for i in f] for f in new[keep]]
+        data["faces"].extend(remap)
+        data["flat"].extend(material[ids].tolist())
+        data["uv"].extend(uv[ids].tolist())
+        data["xyz"].extend(sample(body, q, data["offset"]) for q in uv[ids])
+        data["strain"].extend(metrics[keep].round(6).tolist())
+        if np.ptp(np.array(data["uv"])[:, 0]) >= PERIOD:
+            raise ValueError("Bölge mankeni sarıyor. Açınımı bölün.")
+        flat, _, tri = table(p)
+        tiles = polygons(flat[tri])
+        if sum(t.area for t in tiles) - union_all(tiles).area > 1e-4:
+            raise ValueError("Yeni üçgenler üst üste geliyor. Sınırı değiştirin.")
+        now = current(p, shape)
+        if now["status"] == "mapped":
+            data["extension"] = dict(
+                method="fixed-arap-1",
+                first=start,
+                added=len(data["faces"]) - start,
+                covered_mm2=round(before["outside_mm2"], 6),
+            )
+            return
+        if now["status"] != "partial":
+            break
+    raise ValueError("Kalan alan güvenle bağlanamadı. Sınırı daraltın veya bölün.")

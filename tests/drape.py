@@ -32,7 +32,19 @@ def known():
         pass
     else:
         raise AssertionError("negative index")
-    print("known tilted triangle and shear passed")
+    parts = [dict(part, id="angled", offset=0), dict(part, id="suspended", offset=3)]
+    both = np.vstack((v, q))
+    assert physics.measure(parts, both)["peak"] == "angled"
+    both[3:] = 0
+    assert physics.measure(parts, both)["peak"] == "suspended"
+    for broken in (parts[::-1], [parts[0], dict(parts[1], id="angled")], parts[:1]):
+        try:
+            physics.measure(broken, both)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("mismatched frame")
+    print("known tilted triangle, peak selection, order, collapse and shear passed")
 
 
 def inspect(packet):

@@ -504,7 +504,9 @@ def run(page):
             with p.expect_response(lambda r: r.url.endswith("/strain")) as measure:
                 click("strain")
             strain = measure.value.json()["document"]
-            measured_part = measure.value.request.post_data_json["part"]["id"]
+            if p.locator("#hotspot").is_visible():
+                click("hotspot")
+            assert p.input_value("#panel") == strain["peak"] and "En yüksek" in p.inner_text("#loaded")
             assert "Dikili" in p.inner_text("#live") or alt
             assert p.locator("[data-load]").count() == 1
             snap("strain")
@@ -592,8 +594,11 @@ def run(page):
             assert verify((result / "pattern.zip").read_bytes(), actual) == plan
             report = json.loads((result / "metrics.json").read_bytes())
             assert report["checksum"] == packet["source"]
-            actual_probe = report["simulation"]["strain"][measured_part]
-            assert all(abs(v - actual_probe[k]) < 1e-6 for k, v in strain.items())
+            assert report["simulation"]["peak"] == strain["peak"]
+            assert set(report["simulation"]["strain"]) == set(strain["strain"])
+            for measured_part, values in strain["strain"].items():
+                actual_probe = report["simulation"]["strain"][measured_part]
+                assert all(abs(v - actual_probe[k]) < 1e-6 for k, v in values.items())
             if not alt:
                 assert abs(report["seams"][-1]["gap_mm"] - gap(mesh, positions)) < 1e-6
             delta = np.max(
@@ -678,7 +683,9 @@ def run(page):
                 with p.expect_response(lambda r: r.url.endswith("/strain")) as data:
                     click("strain")
                 assert p.locator("[data-load]").count() == 1
-                (out / (backend + ".json")).write_text(json.dumps(data.value.json()["document"]))
+                (out / (backend + ".json")).write_text(
+                    json.dumps(next(iter(data.value.json()["document"]["strain"].values())))
+                )
                 click("right")
                 click("right")
                 snap(backend)

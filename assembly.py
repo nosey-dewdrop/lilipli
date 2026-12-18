@@ -92,16 +92,8 @@ def export(state, dest, ticks=8, mode="off", solver="native"):
     if dest.exists():
         raise ValueError("Yeni bir çıktı klasörü seçin.")
     positions = physics.step(m, ticks, mode, solver)
-    from dressform import strain
-
     metrics["simulation"] = dict(
-        solver=solver,
-        ticks=ticks,
-        contact=mode,
-        strain={
-            p["id"]: strain(p, positions[p["offset"] : p["offset"] + len(p["xy"]), :3])
-            for p in m["parts"]
-        },
+        solver=solver, ticks=ticks, contact=mode, **physics.measure(m["parts"], positions[:, :3])
     )
     for pair in metrics["seams"]:
         pair["gap_mm"] = physics.gap_mm(m, positions, pair)

@@ -257,9 +257,9 @@ class Handler(BaseHTTPRequestHandler):
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
             if self.path=='/strain':
-                from dressform import strain
+                from physics import measure as measure_frame
                 req=json.loads(self.rfile.read(size))
-                result=strain(req['part'],req['xyz'])
+                result=measure_frame(req['parts'],req['xyz'])
                 return self.send(200,json.dumps(dict(document=result),allow_nan=False).encode())
             if self.path in ('/step','/prepare'):
                 from physics import step, gap_mm, encode, samples

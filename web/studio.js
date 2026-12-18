@@ -381,7 +381,12 @@ function draw() {
   if (!D) return
   const p = panel(),
     e = p && edge(p)
-  if (loadCell?.id !== pid) loadCell = null
+  if (loadCell?.strain[pid]) {
+    loadCell.id = pid
+    loadCell.face = loadCell.strain[pid].face
+    showProbe(loadCell.strain[pid])
+  } else loadCell = null
+  $('hotspot').hidden = !loadCell || loadCell.peak === pid
   $('strain').hidden = !p
   $('loaded').hidden = !loadCell
   space.loadCell = loadCell
@@ -1395,13 +1400,20 @@ click('strain', async () => {
   clearLoad()
   const part = mesh(pid)
   if (!part) return
-  const xyz = M.nodes.slice(part.offset, part.offset + part.xy.length).map((n) => n.slice(0, 3))
   const token = epoch
-  const r = await api('strain', { part, xyz })
+  const report = await api('strain', { parts: M.parts, xyz: M.nodes.map((n) => n.slice(0, 3)) })
   if (token !== epoch || part !== mesh(pid)) return
-  loadCell = { id: pid, face: r.face }
+  loadCell = report
+  draw()
+})
+click('hotspot', () => {
+  if (loadCell) select(loadCell.peak)
+})
+function showProbe(r) {
   $('loaded').textContent =
-    'Anlık · Δ' +
+    (pid === loadCell.peak ? 'En yüksek · ' : 'Seçili · ') +
+    panel().name +
+    ' · üçgen ' +
     (r.face + 1) +
     (r.collapsed
       ? ' çöktü. Yerleşimi sıfırlayın.'
@@ -1415,8 +1427,7 @@ click('strain', async () => {
         r.area_pct.toFixed(2) +
         ' · ort. mutlak kenar farkı %' +
         r.mean_abs_edge_pct.toFixed(2))
-  draw()
-})
+}
 let steps = 0
 async function simulate(once = false) {
   if (!M.nodes.length || running) return

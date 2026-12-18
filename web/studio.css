@@ -321,6 +321,19 @@ article svg {
   color: #145b4e;
   margin-top: 8px;
 }
+#loaded:not([hidden]),
+#delta:not([hidden]) {
+  display: block;
+  line-height: 1.55;
+  font-size: 13px;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+#loaded:not([hidden]) {
+  background: #fbf0f7;
+  border-left: 3px solid #a82974;
+  padding: 6px;
+}
 #dev:not([hidden]) {
   display: block;
   white-space: pre-line;

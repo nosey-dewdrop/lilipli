@@ -1,6 +1,7 @@
 """One little-endian f64 codec for Rust --step. Lengths in mm. Never modifies the mesh."""
 
 from pathlib import Path
+import math
 import subprocess
 import numpy as np
 
@@ -73,6 +74,32 @@ def step(mesh, ticks=8, mode="off", solver="native"):
         frame["nodes"] = np.frombuffer(proc.stdout, dtype="<f8").reshape(-1, 8)
         ticks -= batch
     return frame["nodes"]
+
+
+def measure(parts, xyz):
+    """Read an entire live frame in panel order. Collapse takes precedence over extension."""
+    from dressform import strain
+
+    pos = matrix(xyz, 3)
+    if not 0 < len(pos) <= 12000 or not isinstance(parts, list):
+        raise ValueError("Ölçülecek kumaş yok.")
+    values = {}
+    start = 0
+    for part in parts:
+        name = part["id"]
+        if not isinstance(name, str) or not name or name in values or part["offset"] != start:
+            raise ValueError("Parça sırası veya kimliği uyuşmuyor.")
+        end = start + len(part["xy"])
+        values[name] = strain(part, pos[start:end])
+        start = end
+    if start != len(pos):
+        raise ValueError("Gerinim noktaları montajla uyuşmuyor.")
+
+    def peak(key):
+        v = values[key]
+        return math.inf if v.get("collapsed") else max(abs(v["warp_pct"]), abs(v["weft_pct"]))
+
+    return dict(strain=values, peak=max(values, key=peak))
 
 
 def samples(mesh, pair):

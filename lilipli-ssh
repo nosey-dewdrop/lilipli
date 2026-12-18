@@ -1,5 +1,5 @@
 #!/bin/bash
-# macOS client only. Install as ~/.ssh/lilipli-wander/connect with mode 700.
+# macOS client. Launch the executable .command file or ~/.ssh/lilipli-wander/connect.
 # This terminal connector does not modify the SSH daemon or ~/.ssh/config.
 set +x
 set -eu
@@ -23,8 +23,14 @@ if [[ -n ${LILIPLI_ASK_DIR:-} ]]; then
 fi
 
 [[ -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || fail 'Bu komut kendi Mac’inin yerel Terminal’inde çalışır.'
-[[ "$0" == "$base/connect" && -x "$0" ]] || fail 'Kurulum yolunu kontrol et.'
 [[ -t 0 ]] || fail 'Terminal gerekli.'
+case "$0" in
+  *.command) mkdir -p "$base" ;;
+  "$base/connect") ;;
+  *) fail 'Kurulum yolunu kontrol et.' ;;
+esac
+[[ -x "$0" ]] || fail 'Dosya çalıştırılamıyor. ZIP’i Mac’te yeniden aç.'
+self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 case "${1:-}" in
   ''|--change|--forget) ;;
   *) fail 'connect [--change | --forget]' ;;
@@ -40,9 +46,27 @@ trap 'exit 130' INT TERM HUP
 
 if [[ ! -f "$target" ]]; then
   [[ $# == 0 ]] || fail 'Kayıt yok.'
-  printf 'Normal SSH komutunu yaz (yalnızca ad veya ssh -p PORT kullanıcı@adres, parola yazma)\n'
+  printf 'Lilipli · Kiralık Mac bağlantısı\n'
+  count=0
+  if [[ -r "$HOME/.ssh/config" ]]; then
+    while IFS= read -r name; do
+      count=$((count + 1))
+      choices[$count]="$name"
+      printf '  %d) %s\n' "$count" "$name"
+    done < <(awk 'tolower($1)=="host" {
+      for (i=2; i<=NF && $i !~ /^#/; i++)
+        if ($i ~ /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/ && !seen[$i]++) print $i
+    }' "$HOME/.ssh/config")
+  fi
+  if (( count )); then printf 'Kiralık Mac’in numarasını gir veya SSH komutunu yaz.\n'; fi
+  printf 'Örnek: ssh -p PORT kullanıcı@adres (buraya parola yazma)\n'
   read -r -a fields
+  [[ -n ${fields[0]:-} ]] || fail 'Sunucu seçilmedi.'
   set -- "${fields[@]}"
+  if [[ $# == 1 && "$1" =~ ^[1-9][0-9]{0,4}$ && $count -gt 0 ]]; then
+    (( $1 <= count )) || fail 'Listede bu numara yok.'
+    set -- "${choices[$1]}"
+  fi
   if [[ ${1:-} == ssh ]]; then shift; fi
   portarg=()
   if [[ $# == 3 && $1 == -p && $2 =~ ^[0-9]{1,5}$ ]]; then
@@ -86,7 +110,7 @@ while :; do
   : > "$work/error"
   start=$SECONDS
   rc=0
-  SSH_ASKPASS="$0" SSH_ASKPASS_REQUIRE=force LILIPLI_ACCOUNT="$account" LILIPLI_ASK_DIR="$work" \
+  SSH_ASKPASS="$self" SSH_ASKPASS_REQUIRE=force LILIPLI_ACCOUNT="$account" LILIPLI_ASK_DIR="$work" \
     /usr/bin/caffeinate -i /usr/bin/ssh -F /dev/null -E "$work/error" -o LogLevel=VERBOSE -t \
     -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no \
     -o PreferredAuthentications=password -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=no -o NumberOfPasswordPrompts=1 \
@@ -97,7 +121,7 @@ while :; do
   [[ $rc == 255 ]] || exit "$rc"
   grep -Ei "denied|failed|changed|forwarding|timed out|reset|closed|refused|unreachable|resolve" "$work/error" >&2 || :
   if grep -Eiq 'permission denied|authentication failed|host key|identification has changed|forwarding failed|address already in use|could not request local forwarding' "$work/error"; then
-    fail 'Bağlantı durdu. Parola değiştiyse ~/.ssh/lilipli-wander/connect --change kullan.'
+    fail 'Bağlantı durdu. Parola değiştiyse Anahtar Zinciri’ndeki ilgili Lilipli Wander SSH kaydını güncelle.'
   fi
   # OpenSSH can write its disconnect notice directly to the PTY, bypassing -E.
   # A verified login followed by exit 255 is distinct from a rejected password.

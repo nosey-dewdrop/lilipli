@@ -1,0 +1,44 @@
+Lilipli · Mac Terminal’de parolayla otomatik SSH bağlantısı · 18 Aralık 2026
+
+Kendi Mac’inin yerel Terminal’inde yeni bir pencere aç. Aşağıdaki bloğun tamamını bir kez yapıştır. Açık SSH oturumunu kapatmana gerek yok. İlk soru için normal bağlantı komutunu yaz. Örneğin ssh TAKMA_AD veya ssh -p PORT kullanıcı@adres. Daha sonra parolayı yalnızca kendi Mac’inde macOS’un gizli girişine yaz. macOS doğrulama için ilk kurulum sırasında tekrar isteyebilir. Parolayı sohbete veya komut satırına ekleme.
+
+(
+set -e
+[ -z "$SSH_CONNECTION" ] || { echo "Kendi Mac’inin Terminal’ini aç."; exit 1; }
+umask 077
+d="$HOME/.ssh/lilipli-wander"
+mkdir -p "$d"
+f=$(mktemp "$d/setup.XXXXXX")
+curl -fsSL https://raw.githubusercontent.com/nosey-dewdrop/lilipli/cdd76a84a842344239c7f246eff39ab93862a91c/lilipli-ssh -o "$f"
+echo "c5b59ed60482cdc8337429537b35674dde6655c0eeab3a0135f9e24a5756c85a  $f" | shasum -a 256 -c -
+chmod 700 "$f"
+mv -n "$f" "$d/connect"
+"$d/connect"
+)
+
+Bağlıyken atölye http://127.0.0.1:18765 adresinde açılır. Terminal penceresini açık bırakabilirsin. Bilerek ayrılmak için Ctrl+B, sonra D. Bekleme sırasında Ctrl+C. Terminal’i kapattıktan veya Mac’i yeniden başlattıktan sonra açmak için
+
+~/.ssh/lilipli-wander/connect
+
+Parola değişirse
+~/.ssh/lilipli-wander/connect --change
+
+Bağlantıyı durdurduktan sonra bu kaydı ve yerel hedefi kaldırmak için
+~/.ssh/lilipli-wander/connect --forget
+
+Kod ve doğrulama
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/cdd76a84a842344239c7f246eff39ab93862a91c/lilipli-ssh
+
+Kurucu sürüme sabitlenmiş dosyayı indirir ve SHA-256 değerini doğrular. Yardımcı ve bağlantı hedefi ~/.ssh/lilipli-wander altında, parola macOS’un varsayılan Anahtar Zinciri’nde tutulur. Parola için düz metin dosyası oluşturulmaz. Senin macOS hesabınla çalışan ve Anahtar Zinciri erişimine sahip bir uygulama bu kayda erişebilir. Yalnızca güvendiğin kişisel hesapta kullan. Kilitli Anahtar Zinciri veya macOS izinleri ayrıca onay isteyebilir.
+
+Kiralık Mac’te yalnız Lilipli tmux saatinin yenileme süresini 5 saniyeye indirdim. Bağlı terminalin durum çubuğu görünürken düzenli trafik oluşur. Mevcut Codex ve atölye süreçleri korundu. 22 ölçümdeki 21 aralıkta gönderilen veri arttı. Açık ve aktif bir bağlantı ölçüldü.
+
+Yerel yardımcı açıkken caffeinate boşta uyumayı önler. SSH sessiz kaldığında 10 saniyede bir sunucuyu yoklar. 12 yanıtsız yoklamadan sonra bağlantıyı bırakabilir. Algılanan ağ kesintisinde ilk yeniden deneme 3 saniye sonra yapılır. Uzun kesintilerde bekleme 60 saniyeye kadar çıkar. Giriş reddinde, sunucu kimliği uyuşmadığında veya üç kısa oturum arka arkaya kapandığında döngü durur. Bu araç doğrudan, daha önce doğrulanmış, parola kabul eden SSH bağlantıları içindir. Tanınmayan sunucu, ek doğrulama, özel ara sunucu veya olağan dışı SSH yapılandırmasında durabilir. Makine kapalıyken, kapak kapalıyken veya ağ yokken kesintisizlik garantisi vermez. Codex masaüstü uygulamasının ayrı SSH bağlantısını yönetmez.
+
+Deneyde gerçek macOS OpenSSH istemcisi, yalıtılmış yerel AsyncSSH 2.24.2 sunucusu ve taklit Anahtar Zinciri kullanıldı. İlk girişten 16 saniye sonra deney hattı kapatıldı. Yardımcı üç saniye sonra aynı tmux bağlantı komutunu yeniden gönderdi. Normal ayrılma, yardımcının sonraki açılışı, yanlış parolada tek denemede durma, bilinmeyen sunucunun reddi ve kaydı silme denemeleri geçti. İlk denemede terminale doğrudan yazılan kopma mesajı kaçıyordu. Başarılı SSH kimlik doğrulaması ile bağlantı hata kodunu birlikte kontrol ederek giderdim. İkinci kimlik doğrulama yöntemiyle yapılan fazla denemeyi kaldırdım.
+
+Yayımlanmış yardımcı geri indirildi ve içeriği doğrulandı. Kurulum komutunun uzak oturumda yazmadan durması, geçici bir ev dizininde indirmesi, özet kontrolü ve 700 izni sınandı. Kişisel Mac’ine erişimim olmadığı için orada kurulum yapmadım. Gerçek Anahtar Zinciri, gerçek parolan ve internet hattınla uçtan uca doğrulama yapılmadı. Parolanı almadım.
+
+OpenSSH ayarları https://man.openbsd.org/ssh_config
+SSH_ASKPASS https://man.openbsd.org/ssh
+Apple Anahtar Zinciri https://support.apple.com/guide/keychain-access/what-is-keychain-access-kyca1083/mac

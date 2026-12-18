@@ -106,7 +106,12 @@ fn step() -> Result<(), &'static str> {
             payload[1] as usize,
             payload[2] as usize,
         );
-        if nv > 5000 || nf > 10000 || nc > 26000 || payload.len() != 4 + 3 * (nv + nf + nc) {
+        if payload[3] > 2.
+            || nv > 5000
+            || nf > 10000
+            || nc > 26000
+            || payload.len() != 4 + 3 * (nv + nf + nc)
+        {
             return Err("mesh size");
         }
         let verts: Vec<_> = payload[4..4 + 3 * nv]
@@ -127,7 +132,7 @@ fn step() -> Result<(), &'static str> {
         };
         let body = indices(&payload[4 + 3 * nv..4 + 3 * (nv + nf)], nv)?;
         let cloth = indices(&payload[4 + 3 * (nv + nf)..], n)?;
-        let contact = Contacts::new(&verts, &body, cloth, payload[3] == 1., &links);
+        let contact = Contacts::new(&verts, &body, cloth, payload[3] as u8, &links);
         simulate(&mut rows, &links, &[], t, Some(&contact));
     } else {
         let body: Vec<[f64; 2]> = payload

@@ -24,7 +24,7 @@ import physics
 
 
 def step(m, self_contact=False, ticks=8):
-    return physics.step(m, ticks, "discrete" if self_contact else "off")
+    return physics.step(m, ticks, "continuous" if self_contact else "off")
 
 
 def penetration(m, rows):

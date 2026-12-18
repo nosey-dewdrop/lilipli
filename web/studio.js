@@ -1182,13 +1182,15 @@ async function simulate(once = false) {
   let steps = 0
   try {
     while (token === epoch) {
+      const held=grab?.held
+      const prior=held!=null ? M.nodes[held].slice(0,3) : null
       const r = await fetch('/step', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mesh: M,
           ticks: 8,
-          mode: $('self').checked && !M.profile.length ? 'discrete' : 'off',
+          mode: $('self').checked && !M.profile.length ? 'continuous' : 'off',
         }),
       })
       if (!r.ok) throw Error((await r.json()).error)
@@ -1198,6 +1200,7 @@ async function simulate(once = false) {
       M.nodes.forEach((v, i) => {
         if (grab?.held !== i && v[6]) for (let j = 0; j < 6; j++) v[j] = arr[i * 8 + j]
       })
+      if(held!=null && grab?.held===held) M.nodes[held].splice(3,3,...prior)
       steps += 8
       const gap = M.joins.reduce(
         (s, [a, b]) => s + Math.hypot(...M.nodes[a].slice(0, 3).map((x, i) => x - M.nodes[b][i])),
@@ -1372,6 +1375,7 @@ canvas.onpointerdown = (e) => {
       v = M.nodes[pos]
     grab = { ...start, p, base: v.slice(), delta: [0, 0, 0] }
     if (tool === 'pull') {
+      v.splice(3,3,...v.slice(0,3))
       grab.held = pos
       v[6] = 0
       simulate()
@@ -1419,7 +1423,7 @@ canvas.onpointermove = (e) => {
     for (let j = 0; j < 3; j++) v[j + 3] = v[j] = base[j] + delta[j]
   }
   if (grab.all) grab.all.forEach((base, i) => move(M.nodes[grab.p.offset + i], base))
-  else move(M.nodes[grab.held], grab.base)
+  else for(let j=0;j<3;j++)M.nodes[grab.held][j]=grab.base[j]+delta[j]
   space.frame()
 }
 canvas.onpointerup = canvas.onpointercancel = () => {
@@ -1436,6 +1440,7 @@ canvas.onpointerup = canvas.onpointercancel = () => {
     )
   else {
     const v = M.nodes[g.held]
+    v.splice(3,3,...v.slice(0,3))
     v[6] = g.base[6]
     if (!v[6]) {
       v.splice(0, 6, ...g.base.slice(0, 6))

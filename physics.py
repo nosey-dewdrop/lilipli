@@ -5,7 +5,7 @@ import subprocess
 import numpy as np
 
 ENGINE = Path(__file__).resolve().parent / "target/release/lilipli"
-MODES = {"off": 0, "discrete": 1}
+MODES = {"off": 0, "discrete": 1, "continuous": 2}
 
 
 def matrix(data, n):

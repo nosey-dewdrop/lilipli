@@ -170,6 +170,7 @@ pub fn simulate(
     contact: Option<&crate::contact::Contacts>,
 ) {
     for _ in 0..steps {
+        let origin = contact.and_then(|c| c.begin(rows));
         for p in rows.iter_mut().filter(|p| p[6] > 0.) {
             for j in 0..3 {
                 let x = p[j];
@@ -234,6 +235,9 @@ pub fn simulate(
             if let Some(c) = contact {
                 c.project(rows, pass);
             }
+        }
+        if let (Some(c), Some(start)) = (contact, origin) {
+            c.sweep(&start, rows);
         }
     }
 }

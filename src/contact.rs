@@ -160,7 +160,7 @@ impl Tree {
 pub struct Contacts {
     body: Option<Tree>,
     faces: Vec<[usize; 3]>,
-    self_contact: bool,
+    mode: u8,
     omit: HashSet<(usize, usize)>,
 }
 impl Contacts {
@@ -168,7 +168,7 @@ impl Contacts {
         vertices: &[V],
         body: &[[usize; 3]],
         faces: Vec<[usize; 3]>,
-        self_contact: bool,
+        mode: u8,
         links: &[Link],
     ) -> Self {
         let mut omit = HashSet::new();
@@ -187,12 +187,12 @@ impl Contacts {
                 ))
             },
             faces,
-            self_contact,
+            mode,
             omit,
         }
     }
     pub fn project(&self, rows: &mut [Row], pass: usize) {
-        if self.self_contact && (pass == 3 || pass == 7) {
+        if self.mode != 0 && (pass == 3 || pass == 7) {
             self.separate(rows);
         }
         let Some(body) = &self.body else { return };
@@ -292,5 +292,189 @@ fn add(row: &mut Row, delta: V) {
     for (i, x) in delta.array().iter().enumerate() {
         row[i] += x * row[6];
         row[i + 3] += x * row[6] + incoming * n.array()[i];
+    }
+}
+
+// Swept primitive bounds, measured over one integration tick. The last two
+// entries of a vertex or the last entry of an edge repeat its first index.
+#[derive(Clone, Copy)]
+struct Sweep {
+    ids: [usize; 3],
+    count: usize,
+    lo: [f64; 3],
+    hi: [f64; 3],
+}
+impl Sweep {
+    fn new(ids: [usize; 3], count: usize, start: &[V], rows: &[Row]) -> Self {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for &i in &ids[..count] {
+            let a = start[i].array();
+            let b = at(&rows[i]).array();
+            for j in 0..3 {
+                lo[j] = lo[j].min(a[j]).min(b[j]);
+                hi[j] = hi[j].max(a[j]).max(b[j]);
+            }
+        }
+        Self { ids, count, lo, hi }
+    }
+}
+
+// Closest segment pair, considering both the interior and all four endpoint cases.
+fn edge_weights([a, b, c, d]: [V; 4]) -> [f64; 4] {
+    let (u, v, r) = (b - a, d - c, a - c);
+    let (uu, vv, uv, ur, vr) = (
+        dot(u, u).max(1e-20),
+        dot(v, v).max(1e-20),
+        dot(u, v),
+        dot(u, r),
+        dot(v, r),
+    );
+    let det = uu * vv - uv * uv;
+    let mut best = f64::INFINITY;
+    let mut weights = [0.; 4];
+    let mut test = |s: f64, t: f64| {
+        let s = s.clamp(0., 1.);
+        let t = t.clamp(0., 1.);
+        let q = r + u * s - v * t;
+        let dist = dot(q, q);
+        if dist < best {
+            best = dist;
+            weights = [1. - s, s, t - 1., -t];
+        }
+    };
+    if det > 1e-14 * uu * vv {
+        test((uv * vr - vv * ur) / det, (uu * vr - uv * ur) / det);
+    }
+    test(0., vr / vv);
+    test(1., (vr + uv) / vv);
+    test(-ur / uu, 0.);
+    test((uv - ur) / uu, 1.);
+    weights
+}
+
+fn weighted(points: [V; 4], w: [f64; 4]) -> V {
+    (0..4).fold(V::default(), |s, i| s + points[i] * w[i])
+}
+
+// Conservative advancement with a separating-plane speed bound. No uniform
+// time samples. This is a local PBD correction, not a global feasibility proof.
+fn constrain(ids: [usize; 4], split: usize, start: &[V], rows: &mut [Row]) -> bool {
+    let x = ids.map(|i| start[i]);
+    let end = ids.map(|i| at(&rows[i]));
+    let v: [V; 4] = std::array::from_fn(|i| end[i] - x[i]);
+    let mut t = 0.;
+    for _ in 0..32 {
+        let q = std::array::from_fn(|i| x[i] + v[i] * t);
+        let w = if split == 2 {
+            edge_weights(q)
+        } else {
+            let (_, b) = Triangle::new([q[1], q[2], q[3]]).closest(q[0]);
+            [1., -b[0], -b[1], -b[2]]
+        };
+        let gap = weighted(q, w);
+        let d = norm(gap);
+        if d < 1e-10 {
+            return false;
+        }
+        let n = unit(gap);
+        if d <= 2.000001 {
+            let need = 2. - dot(weighted(end, w), n);
+            let inv = (0..4).map(|k| rows[ids[k]][6] * w[k] * w[k]).sum::<f64>();
+            if need <= 1e-8 || inv < 1e-12 {
+                return false;
+            }
+            for k in 0..4 {
+                add(&mut rows[ids[k]], n * (w[k] * need / inv));
+            }
+            return true;
+        }
+        let mut speed: f64 = 0.;
+        for a in &v[..split] {
+            for b in &v[split..] {
+                speed = speed.max(dot(*b - *a, n));
+            }
+        }
+        if speed * (1. - t) < d - 2. {
+            return false;
+        }
+        t += (d - 2.) / speed;
+    }
+    false
+}
+impl Contacts {
+    pub fn begin(&self, rows: &mut [Row]) -> Option<Vec<V>> {
+        if self.mode != 2 {
+            return None;
+        }
+        Some(
+            rows.iter_mut()
+                .map(|r| {
+                    if r[6] > 0. {
+                        return at(r);
+                    }
+                    let old = V(r[3], r[4], r[5]);
+                    r.copy_within(0..3, 3);
+                    old
+                })
+                .collect(),
+        )
+    }
+    pub fn sweep(&self, start: &[V], rows: &mut [Row]) {
+        let mut edges = std::collections::BTreeSet::new();
+        for &[a, b, c] in &self.faces {
+            for (i, j) in [(a, b), (b, c), (c, a)] {
+                edges.insert((i.min(j), i.max(j)));
+            }
+        }
+        for _ in 0..3 {
+            let mut changed = false;
+            for ee in [false, true] {
+                let mut list = Vec::new();
+                if ee {
+                    for &(a, b) in &edges {
+                        list.push(Sweep::new([a, b, a], 2, start, rows));
+                    }
+                } else {
+                    for i in 0..rows.len() {
+                        list.push(Sweep::new([i; 3], 1, start, rows));
+                    }
+                    for &f in &self.faces {
+                        list.push(Sweep::new(f, 3, start, rows));
+                    }
+                }
+                list.sort_unstable_by(|a, b| a.lo[0].total_cmp(&b.lo[0]));
+                for (i, a) in list.iter().enumerate() {
+                    for b in &list[i + 1..] {
+                        if b.lo[0] > a.hi[0] + 2. {
+                            break;
+                        }
+                        if a.count + b.count != 4
+                            || (1..3).any(|k| a.lo[k] > b.hi[k] + 2. || b.lo[k] > a.hi[k] + 2.)
+                        {
+                            continue;
+                        }
+                        let (l, r) = if a.count <= b.count { (a, b) } else { (b, a) };
+                        let ls = &l.ids[..l.count];
+                        let rs = &r.ids[..r.count];
+                        if ls
+                            .iter()
+                            .any(|&i| rs.iter().any(|&j| i == j || self.omit.contains(&(i, j))))
+                        {
+                            continue;
+                        }
+                        let ids = if ee {
+                            [ls[0], ls[1], rs[0], rs[1]]
+                        } else {
+                            [ls[0], rs[0], rs[1], rs[2]]
+                        };
+                        changed |= constrain(ids, l.count, start, rows);
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
     }
 }

@@ -1,0 +1,27 @@
+Lilipli · SSH bağlantısını açık tutma · 18 Aralık 2026
+
+Şifreyi sohbete gönderme. Şifre almadım ve saklamadım. Sohbetin arka planda sürekli SSH izlemesi kurulu değil. Bağlantı açıkken düzenli denetimi kendi Mac’inde OpenSSH yapabilir.
+
+Kiralık Mac’te yalnız Lilipli tmux oturumunun durum saatini saniyeli yaptım ve yenileme aralığını 10 saniyeye indirdim. Bu ayar mevcut SSH terminali bağlı ve durum çubuğu görünürken boşta da trafik oluşturmayı amaçlıyor. Sistem genelindeki ayarlar değişmedi. Oturumda iki uygulama da çalışıyor ve atölye aynı HTTP yanıtını verdi. Sistem uykusu zaten kapalıydı. SSH bağlantısında 36 ölçümün 35 aralığının her birinde gönderilen bayt sayısı arttı. Hat o sırada zaten aktifti. Bu ölçüm önceki kopmaların nedenini veya uzun süreli kararlılığı kanıtlamıyor.
+
+Kendi Mac’inin Terminal’inde yeni bir bağlantı açarken TAKMA_AD yerine normal SSH adını yaz. Mevcut bağlantın varsa onu kesmen gerekmez. Aynı yerel portu iki kez kullanma.
+
+caffeinate -i ssh -t -o ControlPath=none -o ConnectTimeout=12 -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -o TCPKeepAlive=yes -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 TAKMA_AD 'exec "$HOME/.local/bin/tmux" attach-session -t "=lilipli"'
+
+Atölye tünel açıkken http://127.0.0.1:8765 adresinde. Terminal gerekirse parolayı kendi Mac’inde sorar. Ctrl+B ardından D ile kasıtlı olarak oturumdan ayrılabilirsin. Bu komut cihazın kapağı açıkken bağlantı süresince boşta sistem uykusunu engeller. Sunucudan veri gelmezse SSH 15 saniyede bir yanıt ister. Yaklaşık 90 saniye boyunca yanıt alamazsa bağlantıyı kapatabilir. Ağ kaybını önleyemez.
+
+Codex masaüstü için kendi Mac’inde ~/.ssh/config dosyandaki mevcut sunucunun Host satırı altına aşağıdaki değerleri bir kez koy. Mevcut değer varsa o satırı güncelle. Sonraki bağlantıda etkinleşir.
+
+    ServerAliveInterval 15
+    ServerAliveCountMax 6
+    TCPKeepAlive yes
+
+Etkin ayarları kontrol etmek için
+ssh -G TAKMA_AD | grep -Ei '^(serveraliveinterval|serveralivecountmax|tcpkeepalive) '
+
+Komut seçenekleri kiralık Mac’te ssh -G ile sınandı. caffeinate kullanılırken sistem uykusunu önleyen geçici istek pmset ile doğrulandı. Kullanıcının Mac’ine erişim olmadığından yerel kurulum ve uzun süreli bağlantı doğrulanmadı. İnternet, Wi-Fi veya VPN kesilirse mevcut TCP oturumu kopabilir. Etkileşimsiz yeniden bağlanmak için istemcide kullanılabilen, sunucuda yetkili bir SSH anahtarı gerekir. Özel anahtarını da kimseyle paylaşma.
+
+OpenSSH ayarları
+https://man.openbsd.org/ssh_config
+Önceki Lilipli raporunda isteğe bağlı sınırlı otomatik dönüş işlevi
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/4946a7dd49cd8858a505dd102c6de5c8a70e8b2e/reports/lilipli-2026-12-17_23-28-10.txt

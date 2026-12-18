@@ -7,7 +7,7 @@ import design, workshop, physics, production
 
 def replay(packet, journal=None):
     if not isinstance(packet, dict) or packet.get("format") != "lilipli-workshop-2":
-        raise ValueError("Atölye belgesi seçin.")
+        raise ValueError("select a studio document.")
     d = design.unpack(packet)
     batch = journal if journal is not None else {"source": packet["source"], "operations": []}
     if (
@@ -15,33 +15,33 @@ def replay(packet, journal=None):
         or batch.get("source") != packet["source"]
         or not isinstance(batch.get("operations"), list)
     ):
-        raise ValueError("İşlemler başka sürüme ait.")
+        raise ValueError("edits belong to another version.")
     result = workshop.operate(d)
     events = []
     for i, op in enumerate(batch["operations"], 1):
         try:
             if not isinstance(op, dict):
-                raise ValueError("İşlem geçersiz.")
+                raise ValueError("invalid operation.")
             result = workshop.operate(wire(result["design"]), op)
             if result.get("proposal"):
-                raise ValueError("Açınım sapması yüksek. Alanı düzeltin.")
+                raise ValueError("flattening distortion is high. adjust the region.")
             events.append(
                 dict(
                     kind=op["kind"], bindings={s: len(a) for s, a in result["mesh"]["bindings"].items()}
                 )
             )
         except ValueError as exc:
-            raise ValueError(f"{i}. işlem · {exc}") from exc
+            raise ValueError(f"{i} operation · {exc}") from exc
     parent = dict(packet, checksum=packet["source"])
     if events:
         # Use the same portable numeric representation as the browser JSON save.
         data = design.revision(wire(result["design"]), parent)
         target = batch.get("version", packet["version"] + 1)
         if type(target) != int or target <= packet["version"]:
-            raise ValueError("Hedef sürüm geçersiz.")
+            raise ValueError("invalid target version.")
         doc = design.seal(data, target, packet["version"])
         if "checksum" in batch and doc["checksum"] != batch["checksum"]:
-            raise ValueError("Tekrar edilen belge hedef sürümden farklı.")
+            raise ValueError("replayed document differs from the target version.")
         packet = design.workshop_packet(doc, packet["remix"])
     else:
         doc = dict(schema=2, design=d, version=packet["version"], checksum=packet["source"])
@@ -90,7 +90,7 @@ def export(state, dest, ticks=8, mode="off", solver="native"):
             json.dumps(dict(issues=m["issues"], decisions=m["decisions"]), ensure_ascii=False)
         )
     if dest.exists():
-        raise ValueError("Yeni bir çıktı klasörü seçin.")
+        raise ValueError("choose a new output directory.")
     positions = physics.step(m, ticks, mode, solver)
     metrics["simulation"] = dict(
         solver=solver, ticks=ticks, contact=mode, **physics.measure(m["parts"], positions[:, :3])
@@ -139,7 +139,7 @@ def main():
     parser.add_argument("--solver", choices=("native", *MODELS), default="native")
     args = parser.parse_args()
     if args.solver != "native" and not args.out:
-        parser.error("Simülasyon için --out gerekli.")
+        parser.error("simulation requires --out.")
     try:
         state = replay(
             json.loads(args.design.read_bytes()), json.loads(args.ops.read_bytes()) if args.ops else None

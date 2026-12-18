@@ -9,17 +9,17 @@ def check_template(doc):
     template = doc['template']
     spec = doc['spec']
     if spec['length_cm'] != doc['cm'] or doc['unit'] != 'm':
-        raise ValueError('Ölçü veya birim uyuşmuyor.')
+        raise ValueError('measurement or unit mismatch.')
     panels = {p['id']: p['points'] for p in template['panels']}
     if len(template['panels']) != 4 or set(panels) != {'front','back','band-front','band-back'}:
-        raise ValueError('Kalıp parçaları eksik veya tekrarlı.')
+        raise ValueError('missing or duplicate panels.')
     edges = {}
     for side in ('front','back'):
         p = panels[side]
         belt = panels['band-'+side]
         n = len(p)//2
         if n < 3 or len(p) != 2*n or len(belt) != 4:
-            raise ValueError('Parça yapısı uyuşmuyor.')
+            raise ValueError('panel structure mismatch.')
         edges.update({
             side+'.waist': p[:n], side+'.left': [p[-1],p[0]], side+'.right': p[n-1:n+1],
             'band-'+side+'.bottom': belt[2:], 'band-'+side+'.right': belt[1:3],
@@ -27,32 +27,32 @@ def check_template(doc):
         })
         for i in range(n):
             if abs(math.dist(p[i],p[-1-i])-doc['cm']/100) > 1e-7:
-                raise ValueError('Boy kalıpla uyuşmuyor.')
+                raise ValueError('length does not match the pattern.')
         if abs(math.dist(*belt[2:])*2-spec['waist_m']) > 1e-7:
-            raise ValueError('Kemer ölçüsü uyuşmuyor.')
+            raise ValueError('waistband measurement mismatch.')
     seams = template['seams']
     if len(seams) != 6 or len(template['lengths_m']) != 6:
-        raise ValueError('Dikiş sayısı uyuşmuyor.')
+        raise ValueError('seam count mismatch.')
     for (a,b), recorded in zip(seams,template['lengths_m']):
         if a not in edges or b not in edges or a == b:
-            raise ValueError('Dikiş ucu eksik veya tekrarlı.')
+            raise ValueError('missing or duplicate seam endpoint.')
         if a.endswith('.bottom'):
             valid = b == a[5:-7]+'.waist'
         else:
             valid = a in ('front.right','front.left','band-front.right','band-front.left') and b == (
                 a.split('.')[0].replace('front','back') + ('.left' if a.endswith('.right') else '.right'))
         if not valid:
-            raise ValueError('Yanlış dikiş yönü veya parçası.')
+            raise ValueError('wrong seam direction or panel.')
         actual = [LineString(edges.pop(k)).length for k in (a,b)]
         if abs(actual[0]-actual[1]) > .0001 or math.dist(actual,recorded) > 1e-7:
-            raise ValueError('Dikiş uzunluğu uyuşmuyor.')
+            raise ValueError('seam length mismatch.')
 
 
 def cut_plan(doc, centre=False):
     check_template(doc)
     source = doc['template']
     if any(line.get('cut') for line in doc.get('lines',[])):
-        if centre:raise ValueError('Çizgiden kesimle orta dikiş birlikte kullanılamıyor.')
+        if centre:raise ValueError('stroke cuts and center seams cannot be combined.')
         return from_strokes(doc)
     if not centre:
         return source
@@ -66,13 +66,13 @@ def cut_plan(doc, centre=False):
             continue
         shape = Polygon(panel['points'])
         if not shape.is_valid:
-            raise ValueError('Geçersiz kesim hattı.')
+            raise ValueError('invalid cutting line.')
         halves = sorted(split(shape,LineString([(0,-1),(0,2)])).geoms,key=lambda p:p.centroid.x)
         if len(halves)!=2 or not unary_union(halves).equals(shape):
-            raise ValueError('Orta dikiş parçaları özgün kalıbı oluşturmuyor.')
+            raise ValueError('center seam panels do not reconstruct the original pattern.')
         shared = halves[0].boundary.intersection(halves[1].boundary)
         if shared.geom_type!='LineString' or abs(shared.length-doc['cm']/100)>1e-7:
-            raise ValueError('Orta dikiş uzunluğu hatalı.')
+            raise ValueError('incorrect center seam length.')
         joins.append(dict(pair=[pid+'-L.centre',pid+'-R.centre'],reverse=True,
                           length_m=shared.length,line_m=list(shared.coords)))
         for suffix,half in zip(('-L','-R'),halves):

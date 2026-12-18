@@ -15,9 +15,9 @@ def batch(mesh, ticks, mode, solver):
     from physics import matrix
 
     if solver not in MODELS or type(ticks) != int or not 1 <= ticks <= 8:
-        raise ValueError("NeDO modeli veya adım sayısı geçersiz.")
+        raise ValueError("invalid nedo model or step count.")
     if not ENGINE.is_file():
-        raise ValueError("NeDO CPU kurulu değil.")
+        raise ValueError("nedo cpu unavailable.")
     if (
         mode != "off"
         or len(mesh["parts"]) != 1
@@ -26,7 +26,7 @@ def batch(mesh, ticks, mode, solver):
         or mesh.get("body")
         or mesh.get("profile")
     ):
-        raise ValueError("NeDO için mankensiz, dikişsiz tek kumaş seçin ve öz teması kapatın.")
+        raise ValueError("for nedo, use a single unsewn panel without a form and turn off self-contact.")
     part = mesh["parts"][0]
     nodes = matrix(mesh["nodes"], 8)
     rest = matrix(part["xy"], 2)
@@ -45,7 +45,7 @@ def batch(mesh, ticks, mode, solver):
         or (faces >= len(rest)).any()
         or (faces % 1).any()
     ):
-        raise ValueError("NeDO için en çok 1500 düğümlü, penssiz, geçerli bir ağ gerekli.")
+        raise ValueError("nedo needs a valid mesh without darts and at most 1500 nodes.")
     # Centering in f64 preserves sub-mm detail when the panel is far from the origin.
     center = nodes[:, :3].mean(axis=0)
     pinned = nodes[:, 6] == 0
@@ -67,13 +67,13 @@ def batch(mesh, ticks, mode, solver):
             [ENGINE], input=json.dumps(data, allow_nan=False).encode(), capture_output=True, timeout=10
         )
         if proc.returncode:
-            raise ValueError("NeDO bu ağı çözemedi. " + proc.stderr.decode(errors="replace")[:92])
+            raise ValueError("nedo could not solve this mesh. " + proc.stderr.decode(errors="replace")[:92])
         xyz, velocity, residual = json.loads(proc.stdout)
         pos, v = matrix(xyz, 3), matrix(velocity, 3)
         if pos.shape != nodes[:, :3].shape or v.shape != pos.shape or not math.isfinite(residual):
-            raise ValueError("Geçersiz NeDO çıktısı.")
+            raise ValueError("invalid nedo output.")
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise ValueError("NeDO çağrısı başarısız. Ağı küçültün.") from e
+        raise ValueError("nedo failed. reduce the mesh size.") from e
     result = nodes.copy()
     result[:, :3] = pos / SCALE + center
     result[:, 3:6] = result[:, :3] - v / SCALE / 240

@@ -15,7 +15,7 @@ fn main() {
     let fabric = args.next().unwrap_or_else(|| "soft".to_owned());
     let flare = args.next().map(|v| v.parse().unwrap_or(0)).unwrap_or(82);
     if args.next().is_some() {
-        eprintln!("lilipli LENGTH_CM [BODY_CM [soft|firm [60|82|104]]]");
+        eprintln!("lilipli length_cm [body_cm [soft|firm [60|82|104]]]");
         std::process::exit(2);
     }
     match lilipli::draft(length, body, &fabric, flare) {

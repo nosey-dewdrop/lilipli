@@ -103,7 +103,7 @@ async function edit(cm){
   await click('#solve')
 }
 async function visible(cm,version){
-  const state=(version?'Sürüm '+version:'Taslak')+' · '+cm+' cm'
+  const state=(version?'version '+version:'draft')+' · '+cm+' cm'
   await until('document.querySelector("#state").textContent==='+JSON.stringify(state))
   const v=await evaluate(`(()=>{
     const p=document.querySelector('polygon[data-panel=front]').points
@@ -165,7 +165,7 @@ try{
     fs.renameSync(engine,engine+'.paused')
     try{
       await edit(54)
-      await until('document.querySelector("#message").innerText.includes("başarısız")')
+      await until('document.querySelector("#message").innerText.includes("failed")')
       assert.ok(await evaluate('document.querySelector("#save").disabled&&!document.querySelector("polygon")'))
       await shot('engine-failure')
     }finally{fs.renameSync(engine+'.paused',engine)}
@@ -181,7 +181,7 @@ try{
     for(const [id,value] of [['body','80'],['fabric','firm'],['print','stripe']]){
       await evaluate(`(()=>{const e=document.getElementById('${id}');e.value='${value}';e.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     }
-    await until('document.querySelector("#message").textContent.includes("Tahmini")')
+    await until('document.querySelector("#message").textContent.includes("estimated")')
     await edit(55);await visible(55,null)
     await click('#pen')
     const [x,y]=await evaluate('(()=>{let r=document.querySelector("canvas").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()')
@@ -310,9 +310,9 @@ try{
     }
     await scrollToElement('summary');await click('summary')
     await scrollToElement('#empty');await click('#empty')
-    await until('document.querySelector("#state").textContent==="Boş sahne"')
+    await until('document.querySelector("#state").textContent==="empty scene"')
     await click('#create')
-    await until('document.querySelector("#state").textContent.startsWith("Sürüm")')
+    await until('document.querySelector("#state").textContent.startsWith("version")')
     const afterBlank=fs.readdirSync(data).filter(x=>/^v[0-9]+[.]json$/.test(x)).length
     assert.equal(read(afterBlank).parent,null)
     assert.deepEqual(read(afterBlank).lines,[])
@@ -353,7 +353,7 @@ try{
     await visible(65,1)
     await edit(53);await visible(53,null);await click('#save');await visible(53,2)
     await go('#title')
-    await cdp('Input.insertText',{text:'Yaz koleksiyonu'})
+    await cdp('Input.insertText',{text:'summer collection'})
     await evaluate('document.querySelector("#scope").value="public"')
     await go('#allow');await go('#publish')
     await until('document.querySelector(".remix")')
@@ -362,9 +362,9 @@ try{
     await visible(65,1)
     await until('document.querySelector(".remix")')
     await go('.collect')
-    await until('document.querySelector("#notice").innerText.includes("eklendi")')
+    await until('document.querySelector("#notice").innerText.includes("added")')
     await go('.follow')
-    await until('document.querySelector("#notice").innerText.includes("Takip")')
+    await until('document.querySelector("#notice").innerText.includes("following")')
     await shot('discover')
     await go('.remix')
     await visible(53,2)

@@ -10,28 +10,28 @@ def digest(data):
 
 def validate(recipe):
     if not isinstance(recipe,dict) or set(recipe)-{'flare'}!={'cm','body','fabric','print','lines'}:
-        raise ValueError('Tasarım alanları geçersiz.')
+        raise ValueError('invalid design fields.')
     if type(recipe.get('flare',82))!=int or recipe.get('flare',82) not in (60,82,104):
-        raise ValueError('Geçersiz etek açılımı.')
+        raise ValueError('invalid skirt flare.')
     cm,body=recipe['cm'],recipe['body']
     if type(cm) is not int or not 40<=cm<=75:
-        raise ValueError('40 ile 75 arasında tam santimetre girin.')
+        raise ValueError('enter a whole number from 40 to 75 cm.')
     if type(body) is not int or (body!=0 and not 68<=body<=90):
-        raise ValueError('Bel çevresi 68–90 cm olmalı.')
+        raise ValueError('waist must be 68–90 cm.')
     if recipe['fabric'] not in ('soft','firm') or recipe['print'] not in ('plain','stripe','front'):
-        raise ValueError('Kumaş veya desen tanınmıyor.')
+        raise ValueError('unknown fabric or print.')
     lines=recipe['lines']
     if type(lines)!=list or len(lines)>64:
-        raise ValueError('En fazla 64 çizgi kaydedilebilir.')
+        raise ValueError('save up to 64 lines.')
     for line in lines:
         if not isinstance(line,dict) or set(line)-{'cut'}!={'panel','points'} or type(line.get('cut',False))!=bool or line['panel'] not in ('front','back'):
-            raise ValueError('Çizginin parçası tanınmıyor.')
+            raise ValueError('unknown panel for line.')
         pts=line['points']
         if type(pts)!=list or not 1<=len(pts)<=512:
-            raise ValueError('Çizgi uzunluğu geçersiz.')
+            raise ValueError('invalid line length.')
         for pt in pts:
             if type(pt)!=list or len(pt)!=3 or not all(type(v) in (float,int) and 0<=v<=1 and math.isfinite(v) for v in pt):
-                raise ValueError('Geçersiz yüzey noktası.')
+                raise ValueError('invalid surface point.')
     return recipe
 
 def inputs(doc):
@@ -50,24 +50,24 @@ def pack(doc,remix=False):
 
 def unpack(packet):
     if type(packet)!=dict or set(packet)-{'credit','geometry'}!={'format','source','version','origin','remix','recipe','digest'}:
-        raise ValueError('Geçersiz belge.')
+        raise ValueError('invalid document.')
     d=dict(packet)
     if d.pop('digest')!=digest(d) or d['format'] not in ('lilipli-skirt-1','lilipli-workshop-2'):
-        raise ValueError('Belge özeti veya sürümü uyuşmuyor.')
+        raise ValueError('document checksum or version mismatch.')
     if type(d['version'])!=int or d['version']<1 or type(d['remix'])!=bool:
-        raise ValueError('Sürüm veya izin geçersiz.')
+        raise ValueError('invalid version or permission.')
     for key in (d['source'],d['source'] if d['origin'] is None else d['origin']):
         if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{64}',key):
-            raise ValueError('Kaynak kimliği geçersiz.')
+            raise ValueError('invalid source id.')
     if 'geometry' in d and not re.fullmatch('[a-f0-9]{64}',str(d['geometry'])):
-        raise ValueError('Geometri özeti geçersiz.')
+        raise ValueError('invalid geometry checksum.')
     if 'credit' in d:
         c=d['credit']
         if (type(c)!=dict or set(c)!={'post','author','version','source'}
                 or not isinstance(c['author'],str) or not re.fullmatch('[a-z][a-z0-9_-]{0,31}',c['author'])
                 or type(c['version'])!=int or c['version']<1 or
                 not all(isinstance(c[k],str) and re.fullmatch('[a-f0-9]{64}',c[k]) for k in ('post','source'))):
-            raise ValueError('Atıf geçersiz.')
+            raise ValueError('invalid attribution.')
     if d['format']=='lilipli-workshop-2':
         from workshop import validate as check
         check(d['recipe'])

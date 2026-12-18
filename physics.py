@@ -14,22 +14,22 @@ def matrix(data, n):
     if a.size == 0 and a.shape == (0,):
         return a.reshape(0, n)
     if a.ndim != 2 or a.shape[1] != n or not np.isfinite(a).all():
-        raise ValueError("Ağ satırı geçersiz.")
+        raise ValueError("invalid mesh row.")
     return a
 
 
 def encode(mesh, ticks, mode):
     if mode not in MODES or type(ticks) != int or not 1 <= ticks <= 12:
-        raise ValueError("Fizik adımı veya temas modu geçersiz.")
+        raise ValueError("invalid physics step or contact mode.")
     nodes = matrix(mesh["nodes"], 8)
     links = matrix(mesh["links"], 4)
     profile = matrix(mesh.get("profile", []), 2)
     if len(profile) > 64:
-        raise ValueError("Profil çok uzun.")
+        raise ValueError("profile too long.")
     body = mesh.get("body")
     if body or mode != "off" or (mesh.get("parts") and not len(profile)):
         if len(profile):
-            raise ValueError("Dönel gövdede üçgen teması desteklenmiyor.")
+            raise ValueError("triangle contact unavailable for rotational bodies.")
         body = body or {}
         vertices = matrix(body.get("vertices", []), 3)
         skin = matrix(body.get("faces", []), 3)
@@ -53,9 +53,9 @@ def step(mesh, ticks=8, mode="off", solver="native"):
         import learned
 
         if solver not in learned.MODELS:
-            raise ValueError("Bilinmeyen fizik motoru.")
+            raise ValueError("unknown physics engine.")
     if type(ticks) != int or not 1 <= ticks <= 10000:
-        raise ValueError("1–10000 adım seçin.")
+        raise ValueError("choose 1–10000 steps.")
     frame = dict(mesh)
     while ticks:
         batch = min(ticks, 8)
@@ -68,9 +68,9 @@ def step(mesh, ticks=8, mode="off", solver="native"):
                 [ENGINE, "--step"], input=encode(frame, batch, mode), capture_output=True, timeout=10
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise ValueError("Rust çözücüsünü derleyin veya ağı küçültün.") from exc
+            raise ValueError("build the rust solver or reduce the mesh size.") from exc
         if proc.returncode or len(proc.stdout) != 64 * len(mesh["nodes"]):
-            raise ValueError("Fizik çerçevesi geçersiz. " + proc.stderr.decode(errors="replace")[:90])
+            raise ValueError("invalid physics frame. " + proc.stderr.decode(errors="replace")[:90])
         frame["nodes"] = np.frombuffer(proc.stdout, dtype="<f8").reshape(-1, 8)
         ticks -= batch
     return frame["nodes"]
@@ -82,18 +82,18 @@ def measure(parts, xyz):
 
     pos = matrix(xyz, 3)
     if not 0 < len(pos) <= 12000 or not isinstance(parts, list):
-        raise ValueError("Ölçülecek kumaş yok.")
+        raise ValueError("no fabric to measure.")
     values = {}
     start = 0
     for part in parts:
         name = part["id"]
         if not isinstance(name, str) or not name or name in values or part["offset"] != start:
-            raise ValueError("Parça sırası veya kimliği uyuşmuyor.")
+            raise ValueError("panel order or id mismatch.")
         end = start + len(part["xy"])
         values[name] = strain(part, pos[start:end])
         start = end
     if start != len(pos):
-        raise ValueError("Gerinim noktaları montajla uyuşmuyor.")
+        raise ValueError("strain points do not match assembly.")
 
     def peak(key):
         v = values[key]
@@ -110,13 +110,13 @@ def samples(mesh, pair):
         return [[[i, i, 0] for i in col] for col in zip(*mesh["bindings"][key])]
     count = pair["samples"]
     if type(count) != int or not 2 <= count <= 12000:
-        raise ValueError("Örnek sayısı geçersiz.")
+        raise ValueError("invalid sample count.")
 
     def side(ref):
         pid, edge, x, y = ref
         part = next((p for p in mesh["parts"] if p["id"] == pid), None)
         if part is None or edge not in part["edges"]:
-            raise ValueError("Ölçülecek kenar bulunamadı.")
+            raise ValueError("edge to measure not found.")
         ix = np.asarray(part["edges"][edge], dtype=int)
         xy = np.asarray(part["xy"])[ix]
         distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
@@ -163,8 +163,8 @@ def wasm_available():
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Build the optional WebAssembly solver")
-    parser.add_argument("--sysroot", type=Path, help="Alternate wasm32 standard library root")
+    parser = argparse.ArgumentParser(description="build the optional wasm solver")
+    parser.add_argument("--sysroot", type=Path, help="alternate wasm32 standard library root")
     args = parser.parse_args()
     cmd = [
         "rustc",

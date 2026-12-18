@@ -7,7 +7,7 @@ from design import pack, unpack, digest
 
 def account(name):
     if not isinstance(name,str) or not re.fullmatch('[a-z][a-z0-9_-]{0,31}',name):
-        raise ValueError('Geçersiz yerel profil.')
+        raise ValueError('invalid local profile.')
     return name
 
 
@@ -29,18 +29,18 @@ class Network:
 
     def publish(self,doc,title,visibility,remix):
         if not isinstance(title,str) or not 1<=len(title.strip())<=80:
-            raise ValueError('Başlık 1–80 karakter olmalı.')
+            raise ValueError('title must be 1–80 characters.')
         if visibility not in ('public','private') or type(remix)!=bool:
-            raise ValueError('Görünürlük veya izin geçersiz.')
+            raise ValueError('invalid visibility or permission.')
         if digest({k:v for k,v in doc.items() if k!='checksum'})!=doc['checksum']:
-            raise ValueError('Kayıt değişmiş.')
+            raise ValueError('saved record changed.')
         parent=None
         if doc.get('credit'):
             parent=doc['credit']['post']
             if self._visible(parent)['visibility']!='public':
-                raise PermissionError('Özel sürüm kaynak gösterilemez.')
+                raise PermissionError('a private version cannot be a source.')
             if self.credit(parent)!=doc['credit']:
-                raise ValueError('Kaynak bilgisi uyuşmuyor.')
+                raise ValueError('source mismatch.')
             self.download(parent,remix=True)
         packet=pack(doc,remix)
         unpack(packet)
@@ -61,21 +61,21 @@ class Network:
                     (key,self.actor,title.strip(),visibility,json.dumps(packet),doc['checksum'],parent))
                 self.db.execute('INSERT INTO silhouettes VALUES(?,?)',(key,json.dumps(outline)))
         except sqlite3.IntegrityError as e:
-            raise ValueError('Bu sürüm zaten kayıtlı. Yeni sürüm oluşturun.') from e
+            raise ValueError('version already saved. create a new version.') from e
         return self.preview(key)
 
     def _visible(self,key):
         row=self.db.execute("""SELECT * FROM posts WHERE id=?
             AND (visibility='public' OR author=?)""",(key,self.actor)).fetchone()
         if not row:
-            raise PermissionError('Gönderi bulunamadı.')
+            raise PermissionError('post not found.')
         return row
 
     def _packet(self,row):
         p=json.loads(row['snapshot'])
         unpack(p)
         if p['source']!=row['revision'] or digest([row['author'],p['digest']])!=row['id']:
-            raise ValueError('Katalog sürümü değişmiş.')
+            raise ValueError('catalog version changed.')
         return p
 
     def credit(self,key):
@@ -93,7 +93,7 @@ class Network:
 
     def discover(self,q='',collection=None,following=False):
         if not isinstance(q,str) or len(q)>100:
-            raise ValueError('Arama geçersiz.')
+            raise ValueError('invalid search.')
         rows=self.db.execute("""SELECT p.id,p.title,p.author FROM posts p
           LEFT JOIN follows f ON f.viewer=? AND f.author=p.author
           WHERE (p.visibility='public' OR p.author=?) AND (?=0 OR f.viewer IS NOT NULL)
@@ -110,7 +110,7 @@ class Network:
     def collect(self,key,name='wardrobe'):
         self._visible(key)
         if not isinstance(name,str) or not 1<=len(name)<=60:
-            raise ValueError('Koleksiyon adı geçersiz.')
+            raise ValueError('invalid collection name.')
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO saved VALUES(?,?,?)',(self.actor,key,name))
 
@@ -118,7 +118,7 @@ class Network:
         # Local test fixture only, deliberately unavailable over HTTP.
         row=self._visible(key)
         if row['visibility']!='public':
-            raise PermissionError('Satışa kapalı.')
+            raise PermissionError('unavailable for sale.')
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO receipts VALUES(?,?,?)',(self.actor,key,row['revision']))
 
@@ -130,4 +130,4 @@ class Network:
         if not remix and self.db.execute('SELECT 1 FROM receipts WHERE viewer=? AND post=? AND revision=?',
                                          (self.actor,key,row['revision'])).fetchone():
             return p
-        raise PermissionError('Bu işlem için izin yok.')
+        raise PermissionError('permission denied.')

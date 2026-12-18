@@ -29,14 +29,14 @@ pub fn garment(cm: u32, body: u32, fabric: &str) -> Result<String, &'static str>
 /// Sector angle per panel in hundredths of a radian. 82 preserves v1 assets.
 pub fn draft(cm: u32, body: u32, fabric: &str, flare: u32) -> Result<String, &'static str> {
     if !matches!(flare, 60 | 82 | 104) {
-        return Err("Geçersiz etek açılımı.");
+        return Err("invalid skirt flare.");
     }
     let angle = flare as f64 / 100.;
     if body != 0 && !(68..=90).contains(&body) {
-        return Err("Bel çevresi 68–90 cm olmalı.");
+        return Err("waist must be 68–90 cm.");
     }
     if !matches!(fabric, "soft" | "firm") {
-        return Err("Bilinmeyen kumaş");
+        return Err("unknown fabric");
     }
     let profile = grade(body);
     let w = if body == 0 {
@@ -45,7 +45,7 @@ pub fn draft(cm: u32, body: u32, fabric: &str, flare: u32) -> Result<String, &'s
         (body + 4) as f64 / 200.
     };
     if !(40..=75).contains(&cm) {
-        return Err("Kemer altından boy 40–75 cm arasında tam sayı olmalı.");
+        return Err("length below waistband must be a whole number from 40 to 75 cm.");
     }
     let h = cm as f64 / 100.;
     let piece = outline(h, w, angle);

@@ -10,7 +10,7 @@ def features(body,fabric,length):
 
 def predict(body,fabric,length):
     if (body!=0 and not 68<=body<=90) or fabric not in ('firm','soft') or not 40<=length<=75:
-        raise ValueError('Outside model bounds')
+        raise ValueError('outside model bounds')
     model=json.loads(Path(__file__).with_name('hem-model.json').read_text())
     return sum(a*b for a,b in zip(model['coefficients'],features(body,fabric,length)))
 

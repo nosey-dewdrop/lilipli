@@ -46,11 +46,11 @@ def check(folder):
             recipe['lines'][0]['cut']=True
             draft=a('solve',cm=55,parent=v['version'],recipe=recipe)
             v=a('save',cm=55,parent=v['version'],token=draft['token'])
-        key=publish(a,v,'Çizgili',remix=True)
+        key=publish(a,v,'stripes',remix=True)
         secret=edit(a,v,67)
-        hidden=publish(a,secret,'Saklı',visibility='private',remix=True)
-        plain=publish(a,first,'Yalnız oku')
-        assert b('discover',q='Saklı',actor='ada')==[]
+        hidden=publish(a,secret,'hidden',visibility='private',remix=True)
+        plain=publish(a,first,'read only')
+        assert b('discover',q='hidden',actor='ada')==[]
         assert len(b('discover'))==2
         for route in ['preview','collect','download','remix']:
             assert b(route,True,id=hidden,actor='ada')==b(route,True,id='absent')
@@ -58,10 +58,10 @@ def check(folder):
         b('download',True,id=plain)
         assert b('preview',id=plain)['remix'] is False
         b('follow',author='ada')
-        assert b('discover',q='Çiz',following=True)[0]['id']==key
-        b('collect',id=key,name='yaz')
-        assert b('discover',collection='yaz')[0]['id']==key
-        assert not a('discover',collection='yaz')
+        assert b('discover',q='strip',following=True)[0]['id']==key
+        b('collect',id=key,name='summer')
+        assert b('discover',collection='summer')[0]['id']==key
+        assert not a('discover',collection='summer')
         b('open')
         copy=b('remix',id=key)
         for k in ('spec','template','cloth','print','lines'):
@@ -71,7 +71,7 @@ def check(folder):
         assert copy['sourceVersion']==v['version'] and copy['source']==v['checksum']
         assert copy['credit']==dict(author='ada',source=v['checksum'],post=key,version=v['version'])
         new=edit(b,copy,59)
-        derived=publish(b,new,'Kendi yorumum',remix=True)
+        derived=publish(b,new,'my remix',remix=True)
         assert a('preview',id=derived)['credit']==copy['credit']
         assert a('open',version=v['version'])==v and a('open',version=secret['version'])==secret
         assert a('discover')[0]['author']=='deniz'
@@ -81,12 +81,12 @@ def check(folder):
         order.db.close()
         assert b('download',id=plain)['source']==first['checksum']
         b('remix',True,id=plain)
-        another=publish(a,edit(a,v,72),'Yalnız oku')
+        another=publish(a,edit(a,v,72),'read only')
         b('download',True,id=another)
         assert b('download',id=plain)['version']==1
     with editor('deniz',folder) as b:
         assert b('open')==new
-        assert b('discover',collection='yaz')[0]['version']==v['version']
+        assert b('discover',collection='summer')[0]['version']==v['version']
         assert b('download',id=derived)['credit']==copy['credit']
         assert b('open',version=copy['version'])==copy
         assert edit(b,new,62)['credit']==copy['credit']

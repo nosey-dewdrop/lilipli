@@ -2,7 +2,7 @@ import { createStepper } from './wasm.mjs'
 
 const engine = fetch('/step.wasm')
   .then((r) => {
-    if (!r.ok) throw Error('WASM güncel değil. Fizik motorunu yeniden derleyin.')
+    if (!r.ok) throw Error('wasm is out of date. rebuild the physics engine.')
     return r.arrayBuffer()
   })
   .then(createStepper)

@@ -58,7 +58,7 @@ function trace(hit,pressure,first){
   if(!hit){split=true;return}
   const {panel,point}=locate(current.cloth,hit)
   if(first||split||lines.at(-1)?.panel!==panel){
-    if(lines.length>=64)return message('Çizgi sınırına ulaşıldı.',true)
+    if(lines.length>=64)return message('line limit reached.',true)
     remember(recipe())
     future=[]
     lines.push({panel,points:[]})
@@ -68,8 +68,8 @@ function trace(hit,pressure,first){
   if(pts.length>=512)return
   pts.push([...point,pressure||.5])
   dirty=true
-  $('state').textContent='Çizim · Taslak'
-  message('Çizgiyi kaydetmek için yeni sürüm oluşturun.')
+  $('state').textContent='drawing · draft'
+  message('save a new version to keep the line.')
   paint()
   controls(false)
 }
@@ -77,7 +77,7 @@ $('pen').onclick=()=>{
   drawing=!drawing
   view.setDrawing(drawing)
   $('pen').classList.toggle('active',drawing)
-  $('pen').textContent=drawing?'Döndür':'Çiz'
+  $('pen').textContent=drawing?'rotate':'draw'
 }
 $('pattern').onclick=e=>{
   const id=e.target.dataset.panel
@@ -87,7 +87,7 @@ $('pattern').onclick=e=>{
 }
 function pattern(doc){
   const svg=$('pattern')
-  const labels=['Ön kemer','Arka kemer','Ön etek','Arka etek']
+  const labels=['front waistband','back waistband','front skirt','back skirt']
   let paths='',sheet=''
   doc.template.panels.forEach(({id,points},i)=>{
     const x=i<2?360+i*850:950, y=[140,140,365,1260][i]
@@ -113,7 +113,7 @@ function pattern(doc){
   $('download').hidden=!!doc.cuts
   $('belt').textContent=Math.round(doc.spec.waist_m*100)+' cm'
   $('ratio').textContent=Math.round(100*doc.template.hem_m)+' cm'
-  $('info').textContent=doc.template.panels.length+' parça · '+doc.template.seams.length+' dikiş'+(doc.template.notches?' · 4 çentik çifti':'')+' · Paysız'
+  $('info').textContent=doc.template.panels.length+' panels · '+doc.template.seams.length+' seams'+(doc.template.notches?' · 4 notch pairs':'')+' · no allowance'
 }
 $('cut').onclick=()=>{
   const last=lines.at(-1)
@@ -134,7 +134,7 @@ function controls(busy){
   $('redo').disabled=busy||!future.length
   $('pen').disabled=busy||!current
   $('cut').disabled=busy||!current||!lines.length
-  $('cut').textContent=lines.at(-1)?.cut?'İze dön':'İzi kes'
+  $('cut').textContent=lines.at(-1)?.cut?'back to stroke':'cut along stroke'
   $('centre').disabled=!!current?.cuts
   if(current?.cuts)$('centre').checked=false
   $('load').disabled=busy
@@ -155,14 +155,14 @@ function clear(){
   $('download').hidden=true
   $('ratio').textContent='—'
   $('belt').textContent='—'
-  $('info').textContent='Dikiş çizgileri · cm'
+  $('info').textContent='seam lines · cm'
 }
 async function request(path,body){
   const id=++ticket
   controls(true)
   if(path!='/save')clear()
-  $('state').textContent=path=='/save'?'Kaydediliyor…':'Hesaplanıyor…'
-  message('Lütfen bekleyin…')
+  $('state').textContent=path=='/save'?'saving…':'calculating…'
+  message('please wait…')
   try{
     const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     const data=await res.json()
@@ -175,8 +175,8 @@ async function request(path,body){
       $('profile').textContent='@'+data.actor
       discover()
     }
-    $('credit').textContent=d.credit?'Kaynak @'+d.credit.author+' · v'+d.credit.version:''
-    if((body.cm && d.cm!==body.cm)||(body.version && d.version!==body.version))throw Error('Sürüm uyuşmazlığı.')
+    $('credit').textContent=d.credit?'source @'+d.credit.author+' · v'+d.credit.version:''
+    if((body.cm && d.cm!==body.cm)||(body.version && d.version!==body.version))throw Error('version mismatch.')
     empty=false
     dirty=false
     if(d.version){history=[];future=[]}
@@ -185,7 +185,7 @@ async function request(path,body){
     pattern(d)
     if(d.cuts){
       const ids=Object.values(d.cuts).flatMap(x=>x.panels.map(p=>p.id))
-      $('info').textContent=(d.template.panels.length+ids.length/2)+' parça · '+ids.join(' + ')
+      $('info').textContent=(d.template.panels.length+ids.length/2)+' panels · '+ids.join(' + ')
     }
     current=d
     paint()
@@ -194,17 +194,17 @@ async function request(path,body){
     select.replaceChildren(...data.versions.map(n=>{
       const button=document.createElement('button')
       button.id='v'+n
-      button.textContent='Sürüm '+n+(n===baseline.version?' ✓':'')
+      button.textContent='version '+n+(n===baseline.version?' ✓':'')
       button.onclick=()=>request('/open',{version:n})
       return button
     }))
-    $('state').textContent=(d.version?'Sürüm '+d.version:'Taslak')+' · '+d.cm+' cm'
-    message(d.version?(d.parent?'Sürüm '+d.parent+' üzerinden kaydedildi.':'Başlangıç sürümü korundu.'):'Önizleme hazır. Kaydederek yeni bir sürüm oluşturun.')
+    $('state').textContent=(d.version?'version '+d.version:'draft')+' · '+d.cm+' cm'
+    message(d.version?(d.parent?'version '+d.parent+' saved as a new version.':'initial version preserved.'):'preview ready. save to create a new version.')
   }catch(e){
     if(ticket!==id)return
     clear()
-    $('state').textContent='Sonuç yok'
-    message(e.message||'Bağlantı kurulamadı.',true)
+    $('state').textContent='no results'
+    message(e.message||'connection failed.',true)
   }finally{if(ticket===id)controls(false)}
 }
 async function post(path,body){
@@ -216,14 +216,14 @@ input.oninput=$('flare').onchange=$('body').onchange=$('fabric').onchange=$('pri
   if(current)remember({...settings(current),lines:clone(lines)})
   future=[]
   ++ticket
-  $('state').textContent='Değişiklik bekliyor'
+  $('state').textContent='changes pending'
   clear()
   controls(false)
-  message('Yeni ölçüyü görmek için görünümü güncelleyin.')
+  message('update the preview to see the new measurement.')
   const id=ticket
   if(!estimate||empty||$('flare').value!=='82')return
   post('/estimate',recipe()).then(r=>r.json()).then(p=>{
-    if(id===ticket&&Number.isFinite(p.mm))message('Tahmini etek yüksekliği '+(p.mm/10).toFixed(1)+' cm. Döküm için güncelleyin.')
+    if(id===ticket&&Number.isFinite(p.mm))message('estimated skirt height '+(p.mm/10).toFixed(1)+' cm. update to see drape.')
   }).catch(()=>{})
 }
 document.querySelector('form').onsubmit=e=>{
@@ -232,8 +232,8 @@ document.querySelector('form').onsubmit=e=>{
   if(!Number.isInteger(cm)||cm<40||cm>75){
     clear()
     controls(false)
-    $('state').textContent='Geçersiz ölçü'
-    message('40 ile 75 arasında tam santimetre girin.',true)
+    $('state').textContent='invalid measurement'
+    message('enter a whole number from 40 to 75 cm.',true)
     return
   }
   if(empty)create(cm)
@@ -273,7 +273,7 @@ $('upload').onchange=async e=>{
   try{
     if(file.size>2097152)throw Error()
     await request('/import',{packet:JSON.parse(await file.text())})
-  }catch{message('Tasarım dosyası okunamadı.',true)}
+  }catch{message('could not read design file.',true)}
   e.target.value=''
 }
 async function shelf(version){
@@ -320,8 +320,8 @@ async function discover(){
       const title=document.createElement('b')
       title.textContent=p.title
       const info=document.createElement('p')
-      const source=p.credit?' · Kaynak @'+p.credit.author+' v'+p.credit.version:''
-      info.textContent='@'+p.author+' · v'+p.version+' · '+p.cm+' cm'+source+(p.visibility==='private'?' · Özel':'')
+      const source=p.credit?' · source @'+p.credit.author+' v'+p.credit.version:''
+      info.textContent='@'+p.author+' · v'+p.version+' · '+p.cm+' cm'+source+(p.visibility==='private'?' · private':'')
       if(p.outline.length){
         const thumb=document.createElement('canvas')
         thumb.width=100
@@ -347,12 +347,12 @@ async function discover(){
         b.onclick=async()=>{try{await fn()}catch(e){notice(e.message)}}
         card.append(b)
       }
-      action('Gardıroba ekle','collect',async()=>{await network('collect',{id:p.id});notice('Gardıroba eklendi.')})
+      action('add to wardrobe','collect',async()=>{await network('collect',{id:p.id});notice('added to wardrobe.')})
       if(p.author!=$('profile').textContent.slice(1)){
-        action('Takip et','follow',async()=>{await network('follow',{author:p.author});notice('Takip edildi.');await discover()})
+        action('follow','follow',async()=>{await network('follow',{author:p.author});notice('following.');await discover()})
       }
       if(p.remix&&p.visibility==='public'){
-        action('Kopyamı aç','remix',async()=>{
+        action('open my copy','remix',async()=>{
           if($('open').disabled)return
           await request('/remix',{id:p.id})
           $('state').scrollIntoView({block:'center'})
@@ -360,7 +360,7 @@ async function discover(){
       }
       return card
     }))
-    if(!posts.length)notice('Sonuç bulunamadı.')
+    if(!posts.length)notice('no results found.')
   }catch(e){notice(e.message)}
 }
 $('publish').onclick=async()=>{
@@ -368,7 +368,7 @@ $('publish').onclick=async()=>{
   const {version,checksum}=current
   try{
     await network('publish',{version,checksum,title:$('title').value,visibility:$('scope').value,remix:$('allow').checked})
-    notice('Sürüm kaydedildi.')
+    notice('version saved.')
     $('allow').checked=false
     $('scope').value='private'
     await discover()
@@ -386,10 +386,10 @@ $('empty').onclick=()=>{
   clear()
   lines=[];history=[];future=[];dirty=false
   empty=true
-  $('state').textContent='Boş sahne'
+  $('state').textContent='empty scene'
   controls(false)
   $('solve').disabled=true
-  message('Ölçülerden etek ekle ile yeni bir tasarım başlat.')
+  message('start a design with add skirt from measurements.')
 }
 $('create').onclick=()=>create(input.valueAsNumber)
 reference(create)

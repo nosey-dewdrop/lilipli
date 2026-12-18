@@ -33,24 +33,24 @@ def exercise(folder):
     invalid=dict(r,lines=[dict(panel='phantom',points=[[0,0,0]])])
     rejected(lambda:design.validate(invalid))
     db=shelf.Shelf(folder/'rights.sqlite')
-    key=db.put('designer','Spring',packet)
+    key=db.put('designer','spring',packet)
     rejected(lambda:db.get('guest',key))
     rejected(lambda:db.grant('guest',key,'guest','remix'))
     db.grant('designer',key,'reader')
     rejected(lambda:db.get('reader',key,'remix'))
     db.collect('reader','garden',key)
-    assert db.search('reader','Spring','garden')==[(key,'Spring')]
-    other=db.put('designer','New edition',design.pack(first))
+    assert db.search('reader','spring','garden')==[(key,'spring')]
+    other=db.put('designer','new edition',design.pack(first))
     rejected(lambda:db.grant('designer',other,'reader','remix'))
     rejected(lambda:db.get('reader',other))
     assert db.get('reader',key)['version']==2
     db.grant('designer',key,'maker','remix')
     doc=db.get('maker',key,'remix')
-    rejected(lambda:db.fork('reader',key,'New',51))
-    rejected(lambda:db.fork('maker',key,'New',39))
-    assert db.search('maker','New')==[]
+    rejected(lambda:db.fork('reader',key,'new',51))
+    rejected(lambda:db.fork('maker',key,'new',39))
+    assert db.search('maker','new')==[]
     cli=[sys.executable,str(root/'shelf.py'),str(folder/'rights.sqlite'),'maker']
-    child=subprocess.check_output(cli+['fork',key,'New','59'],cwd=folder,text=True).splitlines()[-1]
+    child=subprocess.check_output(cli+['fork',key,'new','59'],cwd=folder,text=True).splitlines()[-1]
     credit=json.loads(subprocess.check_output(cli+['credit',child],cwd=folder))
     assert credit==dict(parent=key,creator='designer')
     assert db.get('maker',child)['recipe']==dict(r,cm=59)
@@ -59,7 +59,7 @@ def exercise(folder):
     rejected(lambda:db.get('designer',child))
     rejected(lambda:db.grant('maker',child,'reader','remix'))
     rejected(lambda:db.credit('reader',child))
-    assert db.search('maker','New')==[(child,'New')]
+    assert db.search('maker','new')==[(child,'new')]
     new=folder/'portable'
     new.mkdir()
     proc=subprocess.run([sys.executable,'-c',

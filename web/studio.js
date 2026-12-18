@@ -31,24 +31,24 @@ function summary() {
       : ps.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
   out.classList.toggle('error', !!proposal.length || top.failed)
   out.textContent =
-    (top.method || 'arap').toUpperCase() +
+    (top.method || 'arap').toLowerCase() +
     ' · ' +
     (proposal.length
-      ? 'Taslak · sınır aşıldı'
+      ? 'draft · limit exceeded'
       : top.failed
-        ? 'Güncel · sınır aşıldı'
+        ? 'current · limit exceeded'
         : M.measurements[pid]?.status === 'partial'
-          ? 'Kısmi ölçüm'
-          : 'Güncel') +
-    ' · ' +
+          ? 'partial measurement'
+          : 'current') +
+    ' · triangle ' +
     (top.worst + 1) +
-    '. üçgen\nÇözgü / atkı / kayma / alan\n' +
+    '\nwarp / weft / shear / area\n' +
     signed(top.local) +
-    '\nParça içi en yüksek |sapma|\n' +
+    '\npeak absolute deviation in panel\n' +
     signed([top.warp, top.weft, top.shear, top.area]) +
-    '\nBolluk +%' +
-    top.ease +
-    (comp ? '\nMavi nokta · önce → sonra\n' + signed(comp.before) + '\n→ ' + signed(comp.after) : '')
+    '\nease +' +
+    top.ease + '%' +
+    (comp ? '\nblue point · before → after\n' + signed(comp.before) + '\n→ ' + signed(comp.after) : '')
 }
 function score(r) {
   return Math.max(r.warp / r.limit, r.weft / r.limit, r.shear / r.shearLimit)
@@ -126,7 +126,7 @@ function stop() {
   }
   running = false
   epoch++
-  $('run').textContent = '▷ Başlat'
+  $('run').textContent = '▷ start'
 }
 async function locked(fn) {
   if (busy) return
@@ -193,7 +193,7 @@ async function rebuild(d, op = null, history = true, prepared = null) {
     previous = proposal.map((p) => p.report).sort((a, b) => score(b) - score(a))[0]
     draw()
     fit()
-    say('Turuncu bölge sınırı aşıyor. Noktayı düzeltin veya bölüp yeniden açın.', true)
+    say('orange marks areas over the limit. adjust the point or split and flatten again.', true)
     return
   }
   if (op?.kind === 'flatten' || !result.design.regions.length) previous = null
@@ -235,8 +235,8 @@ async function rebuild(d, op = null, history = true, prepared = null) {
   if (A && !line(A[0], A[1])) A = null
   if (B && !line(B[0], B[1])) B = null
   say(
-    M.issues[0] || D.migrationWarning || 'Ölçüler ve ağ güncel',
-    M.issues.some((t) => t.startsWith('Dikiş')),
+    M.issues[0] || D.migrationWarning || 'measurements and mesh updated',
+    M.issues.some((t) => t.startsWith('seam')),
   )
   draw()
 }
@@ -276,18 +276,18 @@ async function load(data) {
   say(
     D.migrationWarning ||
       (doc.legacy
-        ? 'Eski v' + doc.legacy + ' • yeni kayıt olarak kaydedin'
+        ? 'legacy v' + doc.legacy + ' • save as a new version'
         : doc.version
-          ? 'v' + doc.version + ' açıldı'
+          ? 'v' + doc.version + ' opened'
           : D.panels.length
-            ? 'Eski kalıp açıldı · ayrı sürüm olarak kaydedin'
-            : 'Boş çalışma · masada çiz veya manken ekle'),
+            ? 'legacy pattern opened · save as a separate version'
+            : 'empty workspace · draw on the table or add a dress form'),
   )
 }
 const allowLoad = () =>
   !dirty ||
   (!D.panels.length && !D.draft.length && !D.avatar) ||
-  confirm('Kaydedilmemiş değişiklikler bırakılsın mı?')
+  confirm('discard unsaved changes?')
 click(
   'new',
   () =>
@@ -308,7 +308,7 @@ click('save', async () => {
   journal = { source: doc.checksum, operations: [] }
   dirty = false
   draw()
-  say('v' + doc.version + ' kaydedildi · ' + doc.checksum.slice(0, 10))
+  say('v' + doc.version + ' saved · ' + doc.checksum.slice(0, 10))
 })
 click('journal', () => {
   const a = document.createElement('a')
@@ -316,7 +316,7 @@ click('journal', () => {
   a.download = 'operations.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
-  say('İşlemler · ' + batch().operations.length)
+  say('edits · ' + batch().operations.length)
 })
 click('open', () => $('upload').click())
 $('upload').onchange = () =>
@@ -363,19 +363,19 @@ function select(id, key) {
   draw()
 }
 const tips = {
-  poly: 'Köşelere dokun. İlk noktaya dön veya Kapat · Kumaş seç.',
-  curve: 'Köşeleri işaretle ve kapat. Turuncu eğri tutamacını sürükle.',
-  edit: 'Kenar seç, köşeyi veya eğri tutamacını sürükle. Parçayı içinden taşı.',
-  free: 'Kalemi sürükle, ardından sınırı kapat.',
-  rect: 'Çapraz iki köşeye dokun.',
-  oval: 'Ovalin sınır kutusunu iki dokunuşla belirle.',
-  pen: 'Mankene dokun, açı düğmeleriyle dön ve alanı kapat. Yakın köşeler birleşir.',
-  style: 'Kumaşta iki veya daha fazla noktaya dokun. Kesim sınıra uzatılır.',
-  slash: 'Kalıp üzerinde kesim hattını işaretle.',
-  pin: 'Kumaşa dokunarak iğne tak veya çıkar.',
-  pull: 'Kumaşı sürükle ve bırak. Kalıp değişmez.',
-  move: 'Kumaşı sürükleyerek başlangıç yerini değiştir.',
-  pan: 'Masayı sürükle.',
+  poly: 'tap the corners. return to the start or choose close · fabric.',
+  curve: 'mark the corners and close. drag the orange curve handle.',
+  edit: 'select an edge and drag a corner or curve handle. drag inside the panel to move it.',
+  free: 'draw freehand, then close the boundary.',
+  rect: 'tap two opposite corners.',
+  oval: 'tap twice to set the oval bounds.',
+  pen: 'tap the form, rotate with the angle buttons and close the region. nearby corners snap together.',
+  style: 'tap at least two points on the fabric. the cut extends to the boundary.',
+  slash: 'mark the cut line on the pattern.',
+  pin: 'tap fabric to add or remove a pin.',
+  pull: 'drag and release the fabric. pattern dimensions stay fixed.',
+  move: 'drag the fabric to change its starting position.',
+  pan: 'drag the table.',
 }
 function draw() {
   if (!D) return
@@ -390,18 +390,15 @@ function draw() {
   $('strain').hidden = !p
   $('loaded').hidden = !loadCell
   space.loadCell = loadCell
-  $('who').textContent = 'Atölye' + (actor ? ' / ' + actor : '')
+  $('who').textContent = 'studio' + (actor ? ' / ' + actor : '')
   $('meta').textContent =
     (doc.credit ? '↳ ' + doc.credit.author + ' v' + doc.credit.version + ' · ' : '') +
-    (dirty ? 'Taslak' : 'v' + doc.version) +
+    (dirty ? 'draft' : 'v' + doc.version) +
     ' · ' +
-    D.panels.length +
-    ' parça · ' +
-    D.seams.length +
-    ' dikiş'
+    countLabel(D.panels.length, 'panel') + ' · ' + countLabel(D.seams.length, 'seam')
   options(
     'versions',
-    [['', 'Sürümler'], ...versions.toReversed().map((n) => [n, 'v' + n])],
+    [['', 'versions'], ...versions.toReversed().map((n) => [n, 'v' + n])],
     doc.version || doc.legacy || '',
   )
   $('journal').disabled = !batch()?.operations.length || !!D.trace
@@ -411,7 +408,7 @@ function draw() {
   $('focus3').hidden = !M.nodes.length && !D.regions.length
   $('quality').hidden = !M.body
   $('method').options[1].disabled = !M.lscm
-  $('method').options[1].textContent = M.lscm ? 'LSCM · libigl' : 'LSCM · kurulu değil'
+  $('method').options[1].textContent = M.lscm ? 'lscm · libigl' : 'lscm · unavailable'
   $('contact').hidden = !!M.profile.length
   summary()
   $('avatar').value =
@@ -425,7 +422,7 @@ function draw() {
   $('start2').hidden = !!proposal.length || !!D.panels.length || !!D.draft.length
   $('start3').hidden = !!D.avatar || !!D.panels.length
   $('props').hidden = !p
-  $('pieceTitle').textContent = p ? p.name : 'Çalışma'
+  $('pieceTitle').textContent = p ? p.name : 'workspace'
   $('regionBox').hidden = !D.avatar || !(tool === 'pen' || D.regions.length || D.pen?.length)
   $('styleBox').hidden = tool !== 'style' && mode !== 'slash' && !D.trace
   $('regions').replaceChildren(
@@ -439,14 +436,14 @@ function draw() {
         else active.delete(r.id)
         draw()
       }
-      label.append('Alan ' + (i + 1), b)
+      label.append('region ' + (i + 1), b)
       return label
     }),
   )
   $('help').textContent = tips[tool] || tips[mode] || ''
   $('finish').disabled = D.draft.length < 3
-  $('stats').textContent = '100 mm · ' + D.draft.length + ' taslak noktası'
-  if (!steps) $('live').textContent = M.nodes.length + ' düğüm · ' + M.joins.length + ' bağ'
+  $('stats').textContent = '100 mm · ' + countLabel(D.draft.length, 'draft point')
+  if (!steps) $('live').textContent = countLabel(M.nodes.length, 'node') + ' · ' + countLabel(M.joins.length, 'link')
   for (const b of document.querySelectorAll('[data-mode]'))
     b.classList.toggle('on', [tool, mode].includes(b.dataset.mode))
   $('pan').classList.toggle('on', mode === 'pan')
@@ -460,13 +457,13 @@ function draw() {
       'edge',
       p.edges.map((q, i) => [
         q.id,
-        'K' + (i + 1) + (q.id === p.fold ? ' Kat' : '') + (q.marks?.length ? ' ˅' : ''),
+        'e' + (i + 1) + (q.id === p.fold ? ' fold' : '') + (q.marks?.length ? ' ˅' : ''),
       ]),
       eid,
     )
     const mm = len(line(pid, eid))
     $('mm').value = mm.toFixed(2)
-    $('stats').textContent = 'K' + (p.edges.indexOf(e) + 1) + ' · ' + mm.toFixed(2) + ' mm'
+    $('stats').textContent = 'e' + (p.edges.indexOf(e) + 1) + ' · ' + mm.toFixed(2) + ' mm'
     for (const key of props) $(key).value = p[key]
     $('print').checked = p.print
     for (const [i, key] of ['depth', 'yaw', 'roll'].entries())
@@ -482,27 +479,27 @@ function draw() {
     $('extension').hidden = !extension
     const extra = now.extension
     $('metrics').textContent =
-      'Çevre ' +
+      'perimeter ' +
       now.perimeter_mm.toFixed(2) +
       ' mm · ' +
       now.area_mm2.toFixed(1) +
       ' mm²' +
       (now.status === 'partial'
-        ? ' · ' + now.outside_mm2.toFixed(2) + ' mm² eşleme dışında. Sınırı düzeltip yeniden ölçün.'
+        ? ' · ' + now.outside_mm2.toFixed(2) + ' mm² outside the map. adjust the boundary and measure again.'
         : now.reason
           ? ' · ' + now.reason
           : '')
     if (extra)
       $('metrics').textContent +=
-        ' · Bağlı ' +
+        ' · mapped ' +
         extra.area_mm2.toFixed(2) +
         ' mm² · ' +
         extra.count +
-        ' üçgen · çözgü %' +
-        extra.warp.toFixed(2) +
-        ' · atkı %' +
-        extra.weft.toFixed(2) +
-        ' · kayma ' +
+        ' triangles · warp ' +
+        extra.warp.toFixed(2) + '%' +
+        ' · weft ' +
+        extra.weft.toFixed(2) + '%' +
+        ' · shear ' +
         extra.shear.toFixed(2) +
         '°'
     $('metrics').classList.toggle('error', ['partial', 'unmapped'].includes(now.status))
@@ -524,9 +521,9 @@ function pairs() {
     A && B
       ? 'Δ ' + Math.abs(partLength(A) - partLength(B)).toFixed(2) + ' mm'
       : A
-        ? 'B kenarını seç'
+        ? 'pick edge b'
         : B
-          ? 'A kenarını seç'
+          ? 'pick edge a'
           : ''
   $('sew').disabled = !A || !B
   $('pairs').replaceChildren(
@@ -536,7 +533,7 @@ function pairs() {
         show = document.createElement('button')
       row.className = 'row'
       show.textContent =
-        'D' +
+        's' +
         (i + 1) +
         ' · ' +
         M.lengths[i].map((x) => x.toFixed(2)).join(' / ') +
@@ -550,7 +547,7 @@ function pairs() {
         $('reverse').checked = false
         select(...A)
       }
-      b.textContent = 'Sök'
+      b.textContent = 'unpick'
       b.onclick = () =>
         locked(async () => {
           A = B = null
@@ -567,7 +564,7 @@ function pairs() {
       row.append(show, b)
       if (M.decisions.some((q) => q.id === s.id)) {
         const accept = document.createElement('button')
-        accept.textContent = 'Yedir'
+        accept.textContent = 'ease'
         accept.onclick = () => locked(() => rebuild(D, { kind: 'ease', id: s.id, ease: true }))
         row.append(accept)
       }
@@ -609,7 +606,7 @@ for (const b of document.querySelectorAll('[data-mode]'))
   }
 function checkFree(d, p, e) {
   if (d.seams.some((s) => [s.a, s.b].some((r) => r[0] === p.id && r[1] === e.id)))
-    throw Error('Önce bu kenardaki dikişi sökün.')
+    throw Error('unpick the seam on this edge first.')
 }
 click('delete', () => pid && rebuild(D, { kind: 'delete', panel: pid }))
 for (const [id, kind] of [
@@ -666,7 +663,7 @@ click('add', () =>
       e.c = mid(e.a, e.c)
       t.a = mid(e.c, t.c)
     }
-    if (e.marks?.length) throw Error('Önce çentiği kaldırın.')
+    if (e.marks?.length) throw Error('remove the notch first.')
     p.edges.splice(p.edges.indexOf(e) + 1, 0, t)
   }),
 )
@@ -697,7 +694,7 @@ click('copy', async () => {
   await edit((d, p) => {
     const q = copy(p)
     q.id = uid()
-    q.name = q.name.slice(0, 34) + ' kopya'
+    q.name = q.name.slice(0, 34) + ' copy'
     transform(q, ([x, y]) => [x + 45, y + 45])
     q.edges.forEach((e) => {
       const key = uid()
@@ -731,7 +728,7 @@ click('mirror', () =>
 click('union', async () => {
   if (!mergeId) {
     mergeId = pid
-    say('İkinci parçayı seç ve tekrar Birleştir.')
+    say('select a second panel and choose join again.')
     return
   }
   const ids = [pid, mergeId]
@@ -742,7 +739,7 @@ for (const id of ['first', 'second'])
   click(id, () => {
     const side = [pid, eid, num('from') / 100, num('to') / 100]
     if (Math.min(...side.slice(2)) < 0 || Math.max(...side.slice(2)) > 1 || side[2] === side[3])
-      throw Error('Farklı iki yüzde girin.')
+      throw Error('enter two different percentages.')
     if (id === 'first') A = side
     else B = side
     draw()
@@ -910,8 +907,8 @@ function table(preview = D) {
   if (preview.draft.length)
     out += path(preview.draft, '#246958', 3) + preview.draft.map((a) => dot(a, '#145b4e')).join('')
   for (const [r, txt] of [
-    [A, 'A'],
-    [B && $('reverse').checked ? reverse(B) : B, 'B'],
+    [A, 'a'],
+    [B && $('reverse').checked ? reverse(B) : B, 'b'],
   ]) {
     if (!r) continue
     const pts = line(r[0], r[1])
@@ -1035,7 +1032,7 @@ click('cancel', () =>
 )
 function trace(id, q) {
   return edit((d) => {
-    if (d.trace && d.trace.id !== id) throw Error('Aynı kumaş üzerinde devam edin.')
+    if (d.trace && d.trace.id !== id) throw Error('continue on the same fabric.')
     d.trace ??= { id, points: [] }
     d.trace.points.push(q)
   })
@@ -1172,7 +1169,7 @@ $('avatar').onchange = () =>
       const legacy = $('avatar').value === 'classic',
         measured = $('avatar').value === 'anny-1'
       if ((d.regions.length || d.pen?.length) && d.avatar && !!d.form === legacy && $('avatar').value !== '0')
-        throw Error('Önce çizimi tamamlayın.')
+        throw Error('finish drawing first.')
       d.avatar = legacy || measured ? 1 : num('avatar') || null
       if (d.avatar && !legacy) d.form = measured ? 'anny-1' : 'tailor-1'
       else {
@@ -1189,7 +1186,7 @@ $('avatar').onchange = () =>
     draw()
   })
 function pen(q) {
-  if (!q) throw Error('Manken yüzeyine dokunun.')
+  if (!q) throw Error('tap the dress form.')
   return edit((d) => {
     d.pen ??= []
     const ref = d.pen.at(-1)
@@ -1207,7 +1204,7 @@ function pen(q) {
 click('arc3', () =>
   edit((d) => {
     const pts = d.pen || []
-    if (pts.length < 2) throw Error('Önce iki nokta koyun.')
+    if (pts.length < 2) throw Error('place two points first.')
     const a = pts.at(-2),
       b = pts.at(-1),
       v = mid(a, b),
@@ -1220,7 +1217,7 @@ click('arc3', () =>
 click('close3', async () => {
   const id = uid()
   await edit((d) => {
-    if (!d.pen || d.pen.length < 3) throw Error('En az üç nokta çizin.')
+    if (!d.pen || d.pen.length < 3) throw Error('draw at least three points.')
     if (dist(d.pen.at(-1), d.pen[0]) < 0.001) d.pen.pop()
     d.regions.push({ id, points: d.pen })
     d.pen = []
@@ -1245,7 +1242,7 @@ click('flatten', async () => {
   fit()
 })
 click('split', () => {
-  if (!active.size) throw Error('Bölmek için bir alan seçin.')
+  if (!active.size) throw Error('select a region to split.')
   return rebuild(D, {
     kind: 'split',
     id: active.has(previous?.region) ? previous.region : [...active][0],
@@ -1256,20 +1253,20 @@ click('split', () => {
 click('removeRegion', () => edit((d) => (d.regions = d.regions.filter((r) => !active.has(r.id)))))
 click('guide', () =>
   edit((d) => {
-    if (!d.trace?.points.length) throw Error('Önce çizgi çizin.')
+    if (!d.trace?.points.length) throw Error('draw a line first.')
     d.panels.find((p) => p.id === d.trace.id).guides.push(d.trace.points)
     delete d.trace
   }),
 )
 click('useGuide', () =>
   edit((d, p) => {
-    if (!p?.guides.length) throw Error('Yardımcı çizgi yok.')
+    if (!p?.guides.length) throw Error('no guide found.')
     d.trace = { id: pid, points: p.guides.pop() }
   }),
 )
 for (const id of ['cut', 'cutsew'])
   click(id, async () => {
-    if (!D.trace) throw Error('Kesim hattını çizin.')
+    if (!D.trace) throw Error('draw the cut line.')
     const d = copy(D)
     delete d.trace
     await rebuild(d, { kind: 'cut', panel: D.trace.id, points: D.trace.points, sew: id === 'cutsew' })
@@ -1284,7 +1281,7 @@ const waiting = new Map()
 function closeWorker() {
   worker?.terminate()
   worker = cached = null
-  for (const entry of waiting.values()) entry.reject(Error('WASM çalışması durdu.'))
+  for (const entry of waiting.values()) entry.reject(Error('wasm stopped.'))
   waiting.clear()
 }
 async function portable(q, token) {
@@ -1293,7 +1290,7 @@ async function portable(q, token) {
   let send = null
   if (!cached || cached.mesh !== mesh || cached.probe !== probe || cached.mode !== mode) {
     const { data, samples } = await api('prepare', q)
-    if (token !== epoch) throw Error('Eski çerçeve')
+    if (token !== epoch) throw Error('outdated frame')
     send = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     cached = { mesh, probe, mode, samples }
   }
@@ -1355,11 +1352,11 @@ async function frame(q, token) {
     if (token === epoch) {
       $('delta').hidden = false
       $('delta').textContent =
-        'NeDO ' +
+        'nedo ' +
         (selected === 'nedo' ? '113 574' : '76 518') +
-        ' · CPU · 8 adım · ' +
+        ' · cpu · 8 steps · ' +
         (performance.now() - start).toFixed(0) +
-        ' ms · temassız'
+        ' ms · no contact'
     }
     return result
   }
@@ -1367,18 +1364,18 @@ async function frame(q, token) {
     const response = await portable(q, token)
     if (token === epoch) {
       $('delta').hidden = false
-      $('delta').textContent = 'WASM · 8 adım · ' + response.ms.toFixed(2) + ' ms'
+      $('delta').textContent = 'wasm · 8 steps · ' + response.ms.toFixed(2) + ' ms'
     }
     return response
   }
   const [a, b] = await Promise.all([native(q), portable(q, token)])
-  if (token !== epoch) throw Error('Eski çerçeve')
+  if (token !== epoch) throw Error('outdated frame')
   const delta = a.arr.reduce((max, x, i) => (i % 8 < 3 ? Math.max(max, Math.abs(x - b.arr[i])) : max), 0)
   const gap = Math.abs(Number(a.measured) - Number(b.measured))
   $('delta').hidden = false
-  $('delta').textContent = 'Rust / WASM · en büyük koordinat farkı ' + delta.toFixed(7) + ' mm'
+  $('delta').textContent = 'rust / wasm · max coordinate difference ' + delta.toFixed(7) + ' mm'
   if (a.arr.length !== b.arr.length || !Number.isFinite(delta + gap) || delta > 1e-6 || gap > 1e-6)
-    throw Error('Motorlar ayrıştı. Yerleşimi sıfırlayın.')
+    throw Error('the engines disagree. reset the pose.')
   return b
 }
 
@@ -1404,22 +1401,22 @@ click('hotspot', () => {
 })
 function showProbe(r) {
   $('loaded').textContent =
-    (pid === loadCell.peak ? 'En yüksek · ' : 'Seçili · ') +
+    (pid === loadCell.peak ? 'peak · ' : 'selected · ') +
     panel().name +
-    ' · üçgen ' +
+    ' · triangle ' +
     (r.face + 1) +
     (r.collapsed
-      ? ' çöktü. Yerleşimi sıfırlayın.'
-      : ' · çözgü %' +
-        r.warp_pct.toFixed(2) +
-        ' · atkı %' +
-        r.weft_pct.toFixed(2) +
-        ' · kayma ' +
+      ? ' collapsed. reset the pose.'
+      : ' · warp ' +
+        r.warp_pct.toFixed(2) + '%' +
+        ' · weft ' +
+        r.weft_pct.toFixed(2) + '%' +
+        ' · shear ' +
         r.shear_deg.toFixed(2) +
-        '° · alan %' +
-        r.area_pct.toFixed(2) +
-        ' · ort. mutlak kenar farkı %' +
-        r.mean_abs_edge_pct.toFixed(2))
+        '° · area ' +
+        r.area_pct.toFixed(2) + '%' +
+        ' · mean absolute edge error ' +
+        r.mean_abs_edge_pct.toFixed(2) + '%')
 }
 let steps = 0
 async function simulate(once = false) {
@@ -1427,7 +1424,7 @@ async function simulate(once = false) {
   clearLoad()
   const token = ++epoch
   running = true
-  $('run').textContent = 'Ⅱ Duraklat'
+  $('run').textContent = 'Ⅱ pause'
   try {
     while (token === epoch) {
       const finish = grab?.released
@@ -1438,7 +1435,7 @@ async function simulate(once = false) {
         token,
       )
       if (token !== epoch) return
-      if (arr.length !== M.nodes.length * 8) throw Error('Fizik çıktısı eksik.')
+      if (arr.length !== M.nodes.length * 8) throw Error('incomplete physics output.')
       M.nodes.forEach((v, i) => {
         if (grab?.held !== i && v[6]) for (let j = 0; j < 6; j++) v[j] = arr[i * 8 + j]
       })
@@ -1454,13 +1451,12 @@ async function simulate(once = false) {
       )
       $('live').textContent =
         steps +
-        ' adım · ' +
-        M.joins.length +
-        ' bağ' +
+        ' steps · ' +
+        countLabel(M.joins.length, 'link') +
         (measured != null && probe
-          ? ' · ' + (M.bindings[probe.id] ? 'Dikili' : 'Sökük') + ' ' + Number(measured).toFixed(2) + ' mm'
+          ? ' · ' + (M.bindings[probe.id] ? 'sewn' : 'open') + ' ' + Number(measured).toFixed(2) + ' mm'
           : M.joins.length
-            ? ' · Δ ' + (gap / M.joins.length).toFixed(1) + ' mm'
+            ? ' · gap ' + (gap / M.joins.length).toFixed(1) + ' mm'
             : '')
       space.frame()
       if (once) {
@@ -1488,21 +1484,21 @@ click('extend', async () => {
     extra.area_mm2.toFixed(2) +
     ' mm² · ' +
     extra.count +
-    ' yeni üçgen. Çözgü %' +
-    extra.warp.toFixed(2) +
-    ' · atkı %' +
-    extra.weft.toFixed(2) +
-    ' · kayma ' +
+    ' new triangles. warp ' +
+    extra.warp.toFixed(2) + '%' +
+    ' · weft ' +
+    extra.weft.toFixed(2) + '%' +
+    ' · shear ' +
     extra.shear.toFixed(2) +
     '°' +
-    (now.report.failed ? ' · Sınır aşıldı' : '')
+    (now.report.failed ? ' · limit exceeded' : '')
   draw()
-  say('Mavi alan önizleme. Düz kalıp ve dikişler korunacak.', now.report.failed)
+  say('the blue area is a preview. the flat pattern and seams will stay fixed.', now.report.failed)
 })
 click('cancelExt', () => {
   extension = null
   draw()
-  say('Önizleme kapatıldı.')
+  say('preview closed.')
 })
 click('confirmExt', async () => {
   if (!extension || extension.op.panel !== pid) return
@@ -1559,7 +1555,7 @@ click('focus3', () => {
           return [v.x, -v.y, v.z]
         }),
       )
-  if (!points.length) throw Error('Önce alanı kapatın veya bir parça çizin.')
+  if (!points.length) throw Error('close a region or draw a panel first.')
   const ys = points.map((a) => a[1])
   space.target = (Math.max(...ys) + Math.min(...ys)) / 2
   const extent = Math.max(
@@ -1626,7 +1622,7 @@ canvas.onpointerdown = (e) => {
           }
         }
       if (!found) {
-        say('Taşımak için bir yüzey noktasına dokunun.', true)
+        say('tap a surface point to move it.', true)
         return
       }
       grab = { ...start, found }
@@ -1637,7 +1633,7 @@ canvas.onpointerdown = (e) => {
   }
   const hit = space.hit(e)
   if (!hit) {
-    say('Kumaşa dokunun.', true)
+    say('tap the fabric.', true)
     return
   }
   const { p, i, uv } = hit
@@ -1774,33 +1770,33 @@ async function discover(filter = {}) {
         c.author +
         ' v' +
         c.version +
-        (c.visibility === 'private' ? ' · özel' : '') +
+        (c.visibility === 'private' ? ' · private' : '') +
         (c.credit ? ' ↳ ' + c.credit.author + ' v' + c.credit.version : '')
       card.append(
         title,
-        button('Sakla', async () => {
+        button('save', async () => {
           await api('collect', { id: c.id })
-          say('Gardıropta')
+          say('in wardrobe')
         }),
-        button('Takip et', async () => {
+        button('follow', async () => {
           await api('follow', { author: c.author })
-          say('Takip ediliyor')
+          say('following')
         }),
       )
       if (c.remix)
         card.append(
-          button('Kopyamı aç', async () => {
+          button('open my copy', async () => {
             if (!allowLoad()) return
             const result = await api('remix', { id: c.id })
             $('gallery').close()
             await load(result)
           }),
         )
-      else card.append(' Kopya kapalı')
+      else card.append(' remix disabled')
       return card
     }),
   )
-  say(cards.length + ' tasarım')
+  say(cards.length + ' designs')
 }
 click('social', () => {
   $('gallery').showModal()
@@ -1818,12 +1814,12 @@ click('publish', async () => {
     remix: $('allow').checked,
   })
   await discover()
-  say('Yerel ağda paylaşıldı · v' + doc.version)
+  say('shared locally · v' + doc.version)
 })
 locked(async () => load(await api('studio')))
 
 async function inspect(file) {
-  if (!doc.version || dirty) throw Error('Paketin kaydedilmiş sürümünü açın.')
+  if (!doc.version || dirty) throw Error('open the saved version for this package.')
   const res = await fetch('/measure', {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream', 'Lilipli-Version': String(doc.version) },
@@ -1835,7 +1831,7 @@ async function inspect(file) {
   const order = new Map(D.panels.map((p, i) => [p.id, i]))
   result.pieces.sort((a, b) => order.get(a.id) - order.get(b.id))
   $('source').textContent =
-    'v' + result.version + ' · ' + result.checksum.slice(0, 10) + ' · ' + result.seams.length + ' dikiş'
+    'v' + result.version + ' · ' + result.checksum.slice(0, 10) + ' · ' + result.seams.length + ' seams'
   options(
     'checkPanel',
     result.pieces.map((p) => [p.id, p.name]),
@@ -1845,7 +1841,7 @@ async function inspect(file) {
     const p = result.pieces.find((p) => p.id === $('checkPanel').value)
     options(
       'checkEdge',
-      p.edges.map((q, i) => [q.id, 'Kenar ' + (i + 1)]),
+      p.edges.map((q, i) => [q.id, 'edge ' + (i + 1)]),
       eid,
     )
     function read() {
@@ -1871,13 +1867,13 @@ async function inspect(file) {
         (p.darts || []).map((t) => path(t, '#ae4520', 2)).join('') +
         path(e.measured, '#e86d2a', 5) +
         p.marks.map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="1.5" fill="#345"/>').join('')
-      $('readout').textContent = 'SVG ölçümü · ' + e.mm.toFixed(3) + ' mm'
+      $('readout').textContent = 'svg measurement · ' + e.mm.toFixed(3) + ' mm'
       $('audit').textContent =
-        'Kayıtla fark ' +
+        'difference from saved version ' +
         Math.abs(e.mm - e.length_mm).toFixed(5) +
-        ' mm · Pay ' +
+        ' mm · allowance ' +
         p.allowance +
-        ' mm · Kesim ×' +
+        ' mm · cut ×' +
         p.count
     }
     $('checkEdge').onchange = read
@@ -1888,3 +1884,7 @@ async function inspect(file) {
   $('check').showModal()
 }
 $('leave').onclick = () => $('check').close()
+
+function countLabel(n, name) {
+  return n + ' ' + name + (n === 1 ? '' : 's')
+}

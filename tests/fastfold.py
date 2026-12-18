@@ -159,43 +159,43 @@ def chart(results):
     def label(x, y, t, size=18, bold=400):
         rows.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{bold}">{t}</text>')
 
-    label(44, 55, "Lilipli   /   Bir fizik adımında hızlı katlama", 34, 700)
+    label(44, 55, "lilipli   /   fast folding in one physics step", 34, 700)
     label(
         44,
         90,
-        "1/240 s   ·   Başlangıç +8 mm   ·   Hareket 16 mm   ·   Yeşil çizgi sabit kumaşın düzlemi",
+        "1/240 s   ·   start +8 mm   ·   travel 16 mm   ·   green line shows the fixed fabric plane",
     )
     for j, key in enumerate(["VF-fast", "EE-fast"]):
         x = 45 + j * 512
-        label(x, 152, "Köşe – üçgen" if j == 0 else "Kenar – kenar", 24, 700)
+        label(x, 152, "vertex – triangle" if j == 0 else "edge – edge", 24, 700)
         rows.append(f'<path d="M{x} 302h452" stroke="#148577" stroke-width="3"/>')
         for k, mode in enumerate(("discrete", "continuous")):
             data = results[key][mode]
             u = x + 80 + 215 * k
             end = 302 - 12 * data["signed_mm"]
             c = "#ab472f" if k == 0 else "#007565"
-            label(u - 45, 188, "Ayrık" if k == 0 else "Sürekli", 20)
+            label(u - 45, 188, "discrete" if k == 0 else "continuous", 20)
             rows.append(
                 f'<path d="M{u - 43} 206 L{u + 50} {end}" stroke="{c}" stroke-width="4"/><circle cx="{u - 43}" cy="206" r="6" fill="{c}"/><circle cx="{u + 50}" cy="{end}" r="7" fill="{c}"/>'
             )
             label(u + 60, end + 5, f"{data['signed_mm']:+.2f}")
-            label(u - 53, 447, f"Geçiş  {data['crossings']}", 20, 700)
-            label(u - 53, 477, f"Min. {data['min_gap_mm']:.3f} mm")
+            label(u - 53, 447, f"crossings  {data['crossings']}", 20, 700)
+            label(u - 53, 477, f"min. {data['min_gap_mm']:.3f} mm")
             label(u - 53, 506, f"{data['median_ms']:.3f} ms")
     label(
         44,
         562,
-        "Noktalar izlenen konumun başlangıç ve bitiş yüksekliğini gösterir. Çizgiler iki ölçümü birleştirir.",
+        "points mark the initial and final heights. lines connect the measurements.",
         17,
     )
     label(
         44,
         592,
-        "Minimum aralık iki üçgen arasında 4.097 anda ölçüldü. Örnekleme belirsizliği en çok 0,002 mm.",
+        "minimum gap sampled at 4,097 times between two triangles. uncertainty at most 0.002 mm.",
         17,
     )
     label(
-        44, 622, "Süre 11 çağrının medyanıdır. Python veri aktarımı ve Rust süreç açılışı dahildir.", 17
+        44, 622, "median of 11 calls, including python transfer and rust startup.", 17
     )
     return "".join(rows) + "</g></svg>"
 

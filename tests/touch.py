@@ -48,7 +48,7 @@ with sync_playwright() as pw:
                 rect = svg.bounding_box()
                 svg.tap(position=dict(x=x * rect["width"], y=y * rect["height"]))
                 wait()
-            assert "1 parça" in p.inner_text("#meta")
+            assert "1 panel" in p.inner_text("#meta")
             p.tap("#add")
             wait()
             p.tap("#drop")
@@ -92,7 +92,7 @@ with sync_playwright() as pw:
             wait()
             p.tap("#flatten")
             wait()
-            assert "1 parça" in p.inner_text("#meta")
+            assert "1 panel" in p.inner_text("#meta")
             p.tap("#save")
             wait()
             design = json.loads((home / "v2.json").read_bytes())["design"]

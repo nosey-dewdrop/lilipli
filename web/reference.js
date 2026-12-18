@@ -31,9 +31,9 @@ export function reference(start){
     const value=box&&px>1&&scale>0&&kind!=='worn'?(box[3]-box[1])*scale/px:null
     $('useRef').disabled=!(value&&kind==='flat'&&Math.round(value)>=40&&Math.round(value)<=75)
     $('useRef').dataset.cm=value?Math.round(value):''
-    report(kind==='worn'?'Perspektif ve örtülü kısımlar nedeniyle boy hesaplanmaz.':
-      value?'Seçim yüksekliği '+value.toFixed(1)+' cm.'+(kind==='paper'?' Kâğıt parça ölçüsüdür.':' Yalnız kemer altından etek ucuna kadar seçtiysen kullan.'):
-      'Santimetre için aynı düzlemdeki ölçeyi ve sınırı işaretle.')
+    report(kind==='worn'?'length unavailable due to perspective and hidden areas.':
+      value?'selection height '+value.toFixed(1)+' cm.'+(kind==='paper'?' this measures the paper pattern.':' only use a selection from below the waistband to the hem.'):
+      'mark a scale and outline in the same plane for cm.')
   }
   $('picture').onchange=async e=>{
     const f=e.target.files[0]
@@ -51,7 +51,7 @@ export function reference(start){
       image=ctx.getImageData(0,0,canvas.width,canvas.height)
       canvas.hidden=false
       reset()
-    }catch{report('En fazla 15 MB PNG, JPEG veya WebP seç.')}
+    }catch{report('choose a png, jpeg or webp up to 15 mb.')}
   }
   $('kind').onchange=reset
   $('rulerCm').oninput=paint
@@ -69,7 +69,7 @@ export function reference(start){
     paint()
   }
   $('detect').onclick=async()=>{
-    if(!image)return report('Önce fotoğraf seç.')
+    if(!image)return report('choose a photo first.')
     const id=++serial
     let bytes=''
     for(let i=0;i<image.data.length;i+=4)bytes+=String.fromCharCode(...image.data.subarray(i,i+3))

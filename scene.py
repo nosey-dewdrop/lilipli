@@ -25,7 +25,7 @@ def glb(doc):
         mesh = trimesh.Trimesh(xyz, faces, process=False,
             visual=TextureVisuals(uv=uv, material=mat))
         if not np.isfinite(mesh.vertices).all() or mesh.faces.min()<0 or mesh.faces.max()>=len(xyz):
-            raise ValueError('Geçersiz ağ')
+            raise ValueError('invalid mesh')
         # Area-weighted normals, matching the editor and avoiding optional SciPy.
         a,b,c = mesh.triangles.transpose(1,0,2)
         normal = np.cross(b-a,c-a)
@@ -34,7 +34,7 @@ def glb(doc):
             np.add.at(result,corner,normal)
         norm = np.linalg.norm(result,axis=1)
         if (norm==0).any():
-            raise ValueError('Boş yüzey normali')
+            raise ValueError('zero surface normal')
         mesh.vertex_normals = result/norm[:,None]
         scene.add_geometry(mesh, node_name=name, geom_name=name)
 
@@ -54,7 +54,7 @@ def glb(doc):
             faces = np.asarray(part['faces']).reshape(height,cols,2,3)[:,start:end].reshape(-1,3)
             local = (faces%cols-start)%cols
             if (local>width).any():
-                raise ValueError('Panel sınırı dışında üçgen')
+                raise ValueError('triangle outside panel boundary')
             faces = faces//cols*(width+1)+local
             if key=='band':
                 add('band-'+panel,xyz,faces,material((30,92,85)))
@@ -62,7 +62,7 @@ def glb(doc):
             points = np.asarray(cloth['local_m']).reshape(rows+1,width+1,2)
             drop = np.linalg.norm(points-points[:1],axis=2)
             if not np.allclose(drop[-1],doc['cm']/100,atol=1e-8):
-                raise ValueError('UV boyu kalıpla uyuşmuyor.')
+                raise ValueError('uv length does not match pattern.')
             # Trimesh flips V on export. glTF repeats every 50 mm from the waist.
             uv = np.stack((np.broadcast_to(np.linspace(0,1,width+1),drop.shape),
                            1-drop/.05),axis=-1).reshape(-1,2)
@@ -85,7 +85,7 @@ if __name__=='__main__':
     from design import digest
     doc=json.loads(Path(sys.argv[1]).read_bytes())
     if 'checksum' in doc and doc['checksum'] != digest({k:v for k,v in doc.items() if k!='checksum'}):
-        raise ValueError('Revision checksum mismatch')
+        raise ValueError('revision checksum mismatch')
     blob=glb(doc)
     with Path(sys.argv[2]).open('xb') as f:
         f.write(blob)

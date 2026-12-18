@@ -19,21 +19,21 @@ class Shelf:
             self.db.execute('INSERT INTO items VALUES(?,?,?,?)',(key,owner,title,json.dumps(packet)))
         return key
     def grant(self,owner,key,actor,action='read'):
-        if action not in ('read','remix'):raise ValueError('Unknown action')
+        if action not in ('read','remix'):raise ValueError('unknown action')
         if not self.db.execute('SELECT 1 FROM items WHERE owner=? AND id=?',(owner,key)).fetchone():
-            raise PermissionError('Owner only')
-        if action=='remix' and not self.get(owner,key)['remix']:raise PermissionError('No remix')
+            raise PermissionError('owner only')
+        if action=='remix' and not self.get(owner,key)['remix']:raise PermissionError('remix disabled')
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO rights VALUES(?,?,?)',(key,actor,action))
     def get(self,actor,key,action='read'):
         row=self.db.execute('SELECT owner,packet FROM items WHERE id=?',(key,)).fetchone()
-        if not row or action not in ('read','remix'):raise PermissionError('No access')
+        if not row or action not in ('read','remix'):raise PermissionError('access denied')
         allowed=self.db.execute('SELECT action FROM rights WHERE item=? AND actor=?',(key,actor)).fetchall()
         if actor!=row[0] and not ((action,) in allowed or (action=='read' and ('remix',) in allowed)):
-            raise PermissionError('No access')
+            raise PermissionError('access denied')
         p=json.loads(row[1])
         unpack(p)
-        if p['digest']!=key: raise ValueError('Snapshot mismatch')
+        if p['digest']!=key: raise ValueError('snapshot mismatch')
         return p
     def fork(self,actor,key,title,cm):
         # Trusted local caller. Rebuild the derivative before recording permission lineage.

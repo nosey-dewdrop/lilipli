@@ -1,69 +1,69 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lilipli · Atölye</title>
+<title>lilipli · studio</title>
 <link rel="stylesheet" href="/style.css">
-<header><strong>Lilipli</strong><span>Atölye</span><div class="history">
-<button id="open" aria-expanded="false" disabled>Sürümler ▾</button><div id="versions" hidden></div></div></header>
+<header><strong>lilipli</strong><span>studio</span><div class="history">
+<button id="open" aria-expanded="false" disabled>versions ▾</button><div id="versions" hidden></div></div></header>
 <main>
-<div class="intro"><h1>A kesim etek</h1><span id="credit"></span><span id="state">Açılıyor…</span></div>
+<div class="intro"><h1>a-line skirt</h1><span id="credit"></span><span id="state">opening…</span></div>
 <div class="workspace">
-<section><h2>3D görünüm <span><button id="pen">Çiz</button> · <button id="reset">Öne dön</button></span></h2>
-<div id="stage"><canvas aria-label="Manken üzerinde döndürülebilir etek"></canvas></div>
-<footer>Sürükleyerek döndürün · Eteğe dokunup kalıpta bulun</footer></section>
-<section><h2>2D kalıp <a id="download" hidden>SVG indir ↓</a></h2>
-<div id="board"><svg id="pattern" viewBox="0 0 1900 2160" aria-label="Ön ve arka kalıplar"></svg></div>
-<footer id="info">Dikiş çizgileri · cm</footer></section>
+<section><h2>3d view <span><button id="pen">draw</button> · <button id="reset">front view</button></span></h2>
+<div id="stage"><canvas aria-label="rotate the skirt on the form"></canvas></div>
+<footer>drag to rotate · tap the skirt to locate its pattern</footer></section>
+<section><h2>2d pattern <a id="download" hidden>download svg ↓</a></h2>
+<div id="board"><svg id="pattern" viewBox="0 0 1900 2160" aria-label="front and back patterns"></svg></div>
+<footer id="info">seam lines · cm</footer></section>
 <aside>
-<h2>Ölçü</h2>
+<h2>measurements</h2>
 <form novalidate>
-<label for="length">Kemer altından boy</label>
+<label for="length">length below waistband</label>
 <div class="entry"><input id="length" type="number" inputmode="numeric" min="40" max="75" step="1" disabled><span>cm</span></div>
-<small>40 – 75 cm · Tam sayı</small>
-<div class="extra"><label>Vücut beli (cm)<select id="body"><option value="0">Referans</option></select></label>
-<label>Açılım<select id="flare"><option value="60">Dar</option><option value="82" selected>Klasik</option><option value="104">Geniş</option></select></label>
-<label>Kumaş<select id="fabric"><option value="soft">Yumuşak</option><option value="firm">Tok</option></select></label>
-<label>Desen<select id="print"><option value="plain">Düz</option><option value="stripe">Çizgili</option><option value="front">Yalnız ön</option></select></label></div>
-<button class="primary" id="solve" disabled>Görünümü güncelle</button>
+<small>40–75 cm · whole numbers</small>
+<div class="extra"><label>body waist (cm)<select id="body"><option value="0">reference</option></select></label>
+<label>flare<select id="flare"><option value="60">narrow</option><option value="82" selected>classic</option><option value="104">wide</option></select></label>
+<label>fabric<select id="fabric"><option value="soft">soft</option><option value="firm">firm</option></select></label>
+<label>print<select id="print"><option value="plain">solid</option><option value="stripe">stripes</option><option value="front">front only</option></select></label></div>
+<button class="primary" id="solve" disabled>update preview</button>
 </form>
-<p id="message" role="status" aria-live="polite">Kalıp ve döküm hazırlanıyor…</p>
-<button id="save" disabled>Yeni sürüm kaydet</button>
-<div class="tools"><button id="undo">Geri al</button><button id="redo">Yinele</button><button id="cut">İzi kes</button></div>
-<dl><dt>Kemer çevresi</dt><dd id="belt">—</dd><dt>Etek çevresi</dt><dd id="ratio">—</dd></dl>
-<small>Simülasyon önizlemesi. Kesim ve beden uyumu için fiziksel prova gerekir.</small>
+<p id="message" role="status" aria-live="polite">preparing pattern and drape…</p>
+<button id="save" disabled>save new version</button>
+<div class="tools"><button id="undo">undo</button><button id="redo">redo</button><button id="cut">cut along stroke</button></div>
+<dl><dt>waist circumference</dt><dd id="belt">—</dd><dt>hem circumference</dt><dd id="ratio">—</dd></dl>
+<small>simulation preview. check fit and cutting on a physical sample.</small>
 </aside>
 </div>
 <div class="files">
-<label><input id="centre" type="checkbox"> Orta dikişle 6 parça</label>
-<button id="export">PDF + DXF + SVG</button><button id="scene">3D indir · GLB</button><button id="file">Tasarımı indir</button>
-<button id="load">Tasarım aç</button><input id="upload" type="file" accept=".json" hidden>
-<button id="star">Favorilere ekle</button><input id="search" placeholder="Favorilerde ara" aria-label="Favorilerde ara"><span id="matches"></span>
+<label><input id="centre" type="checkbox"> center seams · 6 pieces</label>
+<button id="export">pdf + dxf + svg</button><button id="scene">download 3d · glb</button><button id="file">download design</button>
+<button id="load">open design</button><input id="upload" type="file" accept=".json" hidden>
+<button id="star">add to favorites</button><input id="search" placeholder="search favorites" aria-label="search favorites"><span id="matches"></span>
 </div>
-<details id="newDesign"><summary>Yeni tasarım · boş sahne veya fotoğraf</summary>
-<p>Boş sahnede ölçülerini seç, sonra etek kalıbını ekle. Önceki sürümler saklanır.</p>
-<div class="files"><button id="empty">Boş sahne</button><button id="create">Ölçülerden etek ekle</button></div>
-<p>İsteğe bağlı referans. Yalnızca “Sınırı bul” dediğinde küçültülmüş görüntü bu atölyeye gider. Fotoğraf kaydedilmez.</p>
+<details id="newDesign"><summary>new design · empty scene or photo</summary>
+<p>set measurements in the empty scene, then add a skirt pattern. previous versions are saved.</p>
+<div class="files"><button id="empty">empty scene</button><button id="create">add skirt from measurements</button></div>
+<p>optional reference. only “find outline” sends a reduced image to this studio. the photo is never saved.</p>
 <div class="files">
-<input id="picture" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Fotoğraf">
-<select id="kind" aria-label="Referans türü"><option value="flat">Düz serilmiş</option><option value="worn">Üzerinde</option><option value="paper">Kâğıt kalıp</option></select>
-<select id="method" aria-label="Yöntem"><option value="contrast">Renk farkı</option><option value="model">U²-NetP</option><option value="hybrid">Karma</option></select>
-<button id="detect">Sınırı bul</button></div>
+<input id="picture" type="file" accept="image/png,image/jpeg,image/webp" aria-label="photo">
+<select id="kind" aria-label="reference type"><option value="flat">laid flat</option><option value="worn">worn</option><option value="paper">paper pattern</option></select>
+<select id="method" aria-label="method"><option value="contrast">color contrast</option><option value="model">u²-netp</option><option value="hybrid">hybrid</option></select>
+<button id="detect">find outline</button></div>
 <div class="files">
-<select id="mode" aria-label="İşaretleme"><option value="box">Sınırın iki köşesi</option><option value="ruler">Ölçeğin iki ucu</option></select>
-<label>Bilinen uzunluk (cm) <input type="number" id="rulerCm" min=".1" step=".1"></label>
-<button id="useRef" disabled>Boyu yeni eteğe uygula</button></div>
-<canvas hidden id="photo" aria-label="Referans ölçümü"></canvas><p id="refStatus" role="status"></p></details>
+<select id="mode" aria-label="mark"><option value="box">two corners of the outline</option><option value="ruler">both ends of the scale</option></select>
+<label>known length (cm) <input type="number" id="rulerCm" min=".1" step=".1"></label>
+<button id="useRef" disabled>apply length to new skirt</button></div>
+<canvas hidden id="photo" aria-label="reference measurement"></canvas><p id="refStatus" role="status"></p></details>
 <section id="social" hidden>
-<h2>Keşfet · Yerel deneme <span id="profile"></span></h2>
+<h2>discover · local test <span id="profile"></span></h2>
 <div class="files">
-<input id="title" placeholder="Tasarım adı" aria-label="Tasarım adı" maxlength="80">
-<select id="scope" aria-label="Görünürlük"><option value="private">Yalnız ben</option><option value="public">Yerel ağ</option></select>
-<label><input id="allow" type="checkbox"> Kopyaya izin ver</label>
-<button id="publish">Sürümü paylaş</button></div>
-<div class="files"><input id="query" placeholder="İsim veya tasarımcı" aria-label="Keşfet içinde ara">
-<select id="filter" aria-label="Liste"><option value="">Keşfet</option><option value="wardrobe">Gardırop</option><option value="follow">Takip ettiklerim</option></select>
-<button id="refresh">Ara</button><span id="notice" role="status"></span></div>
+<input id="title" placeholder="design name" aria-label="design name" maxlength="80">
+<select id="scope" aria-label="visibility"><option value="private">only me</option><option value="public">local network</option></select>
+<label><input id="allow" type="checkbox"> allow remix</label>
+<button id="publish">share version</button></div>
+<div class="files"><input id="query" placeholder="name or designer" aria-label="search discover">
+<select id="filter" aria-label="list"><option value="">discover</option><option value="wardrobe">wardrobe</option><option value="follow">following</option></select>
+<button id="refresh">search</button><span id="notice" role="status"></span></div>
 <div id="posts"></div>
 </section>
 </main>

@@ -176,7 +176,7 @@ def compare(outline, version):
         )
 
     print("prepare ms", round(1000 * (t1 - t), 2))
-    report("ARAP", flat, t2 - t1)
+    report("arap", flat, t2 - t1)
     if "--igl" in sys.argv:
         import igl
 

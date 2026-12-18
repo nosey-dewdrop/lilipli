@@ -27,7 +27,7 @@ def fingerprint():
 
 def version(n):
     if type(n) is not int or n < 1:
-        raise ValueError('Sürüm seçin.')
+        raise ValueError('select a version.')
     return DATA/f'v{n}.json'
 
 def checksum(doc):
@@ -38,10 +38,10 @@ def read(n):
     data = json.loads(version(n).read_bytes())
     tag = data.pop('checksum',None)
     if tag != checksum(data):
-        raise ValueError('Kayıt içeriği değişmiş. Sürüm doğrulanamadı.')
+        raise ValueError('saved data changed. cannot verify version.')
     data['checksum'] = tag
     if data['version'] != n or data['schema'] not in (1,2) or (data['schema']==1 and data['spec']['length_cm'] != data['cm']):
-        raise ValueError('Sürüm bilgisi tutarsız.')
+        raise ValueError('inconsistent version data.')
     return data
 
 def versions():
@@ -79,18 +79,18 @@ def compute(cm,body=0,fabric='soft',flare=82,**opts):
             raise
         print('exit',p.returncode,flush=True,file=sys.stderr)
         if p.returncode:
-            raise RuntimeError('Motor hesaplamayı tamamlayamadı.')
+            raise RuntimeError('engine failed to finish.')
     obj = json.loads(raw)
     if obj['spec']['length_cm'] != cm or obj['simulation']['steps'] != 180:
-        raise RuntimeError('Eksik hesaplama')
+        raise RuntimeError('incomplete calculation')
     if obj['spec']['sector_rad']!=flare/100 or obj['spec']['body_cm']!=body or obj['spec']['fabric']!=fabric:
-        raise RuntimeError('Model parameter mismatch')
+        raise RuntimeError('model parameter mismatch')
     obj.update({'print':recipe['print'],'lines':recipe['lines']})
     if any(l.get('cut') for l in recipe['lines']):
         try:
             from panels import cuts
         except ImportError:
-            raise ValueError('Çizgiden kesim için ./setup-export kurun.')
+            raise ValueError('run ./setup-export to cut along a line.')
         obj['cuts']=cuts(obj)
     return dict(obj,cm=cm,engine=key,unit='m',avatarId='lilipli-form-v1')
 
@@ -103,7 +103,7 @@ def restore(packet,credit=None):
         return save(data,None)
     data=compute(**unpack(packet))
     if 'geometry' in packet and packet['geometry']!=digest([data['template'],data['cloth']]):
-        raise ValueError('Motor bu sürümün geometrisini yeniden üretemedi. Kayıt açılmadı.')
+        raise ValueError('the engine could not reproduce this geometry. version not opened.')
     data.update(origin=packet['origin'] or packet['source'],source=packet['source'],
                 sourceVersion=packet['version'])
     if credit or packet.get('credit'):
@@ -113,13 +113,13 @@ def restore(packet,credit=None):
 
 def social(route,body):
     if not PROFILE:
-        raise ValueError('Yerel ağ için --actor ile başlatın.')
+        raise ValueError('start with --actor for local sharing.')
     n=Network(CATALOG,PROFILE)
     try:
         if route=='/publish':
             doc=read(body['version'])
             if doc['checksum']!=body['checksum']:
-                raise ValueError('Sürüm uyuşmuyor.')
+                raise ValueError('version mismatch.')
             return n.publish(doc,body['title'],body['visibility'],body['remix'])
         if route=='/discover':
             return n.discover(body.get('q',''),body.get('collection'),body.get('following',False))
@@ -134,7 +134,7 @@ def social(route,body):
             return restore(n.download(key,remix=True),n.credit(key))
         if route=='/download':
             return n.download(key)
-        raise ValueError('Bilinmeyen işlem')
+        raise ValueError('unknown operation')
     finally:
         n.db.close()
 
@@ -161,7 +161,7 @@ def request(route,body):
             w.mesh(body['design'])
             if parent:
                 old=read(parent)
-                if old['checksum']!=body['checksum']:raise ValueError('Kaynak sürüm değişmiş.')
+                if old['checksum']!=body['checksum']:raise ValueError('source version changed.')
             return save(revision(body['design'],old),parent)
         if route=='/open':
             nums = [n for n in versions() if read(n)['schema']==1]
@@ -190,16 +190,16 @@ def request(route,body):
         if route=='/solve':
             recipe=validate_recipe(body.get('recipe',dict(inputs(original),cm=cm)))
             if recipe['cm']!=cm:
-                raise ValueError('Ölçü uyuşmuyor.')
+                raise ValueError('measurement mismatch.')
             if original['engine'] != fingerprint():
                 rebuilt=compute(**inputs(original))
                 if any(original['template'][k] != rebuilt['template'][k] for k in ('panels','seams')):
-                    raise ValueError('Kayıt bu motorla aynı kalıbı üretmiyor.')
+                    raise ValueError('this engine cannot reproduce the saved pattern.')
             data=compute(**recipe)
             if data['template']['seams']!=original['template']['seams'] or (
                 recipe['body']==inputs(original)['body'] and
                 data['template']['panels'][:2]!=original['template']['panels'][:2]):
-                raise RuntimeError('Beklenmeyen parça değişikliği')
+                raise RuntimeError('unexpected panel change')
             data.update(origin=original.get('origin') or original['checksum'],source=original['checksum'])
             for field in ('credit','sourceVersion'):
                 if field in original:data[field]=original[field]
@@ -211,11 +211,11 @@ def request(route,body):
         if route=='/save':
             token = body['token']
             if token not in pending or pending[token][:2] != (parent,cm):
-                raise ValueError('Önizleme güncel değil. Yeniden hesaplayın.')
+                raise ValueError('preview out of date. recalculate.')
             result = save(pending[token][2],parent)
             del pending[token]
             return result
-        raise ValueError('Geçersiz istek')
+        raise ValueError('invalid request')
 
 class Handler(BaseHTTPRequestHandler):
     def send(self,status,data,mime='application/json',gap=None):
@@ -249,11 +249,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers['Content-Length'])
             if not 0 < size <= (16000000 if self.path=='/measure' else 6000000 if self.path in ('/step','/prepare','/strain') else 2097152):
-                raise ValueError('İstek boyutu geçersiz.')
+                raise ValueError('invalid request size.')
             if self.path=='/measure':
                 from production import measure
                 doc=read(int(self.headers['Lilipli-Version']))
-                if doc['schema']!=2:raise ValueError('Atölye sürümünü seçin.')
+                if doc['schema']!=2:raise ValueError('select a studio version.')
                 report=measure(self.rfile.read(size),doc)
                 return self.send(200,json.dumps(report,allow_nan=False).encode())
             if self.path=='/strain':
@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ('/step','/prepare'):
                 from physics import step, gap_mm, encode, samples
                 req=json.loads(self.rfile.read(size))
-                if req['ticks']!=8:raise ValueError('Canlı adım sekiz olmalı.')
+                if req['ticks']!=8:raise ValueError('a live step requires eight ticks.')
                 if self.path=='/prepare':
                     import base64
                     compiled=encode(req['mesh'],req['ticks'],req['mode'])
@@ -281,13 +281,13 @@ class Handler(BaseHTTPRequestHandler):
                     from reference import analyze
                     w,h=body['width'],body['height']
                     if not all(type(v)==int and 8<=v<=640 for v in (w,h)):
-                        raise ValueError('Görüntü boyutu geçersiz.')
+                        raise ValueError('invalid image size.')
                     rgb=base64.b64decode(body['rgb'],validate=True)
-                    if len(rgb)!=w*h*3:raise ValueError('Piksel sayısı uyuşmuyor.')
+                    if len(rgb)!=w*h*3:raise ValueError('pixel count mismatch.')
                     frame=Image.frombytes('RGB',(w,h),rgb)
                     result=analyze(frame,body['kind'],body['method'],model=os.getenv('LILIPLI_U2NETP'))
                 except ImportError:
-                    raise ValueError('Renk farkı için ./setup-export, model için ONNX Runtime gerekir.')
+                    raise ValueError('run ./setup-export for color contrast. the model requires onnx runtime.')
                 return self.send(200,json.dumps(result).encode())
             if self.path=='/estimate':
                 r=validate_recipe(body)
@@ -298,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,json.dumps(dict(mm=y)).encode())
             if self.path in ('/export','/file','/scene'):
                 d=read(body['version'])
-                if d['checksum']!=body['checksum']:raise ValueError('Sürüm uyuşmuyor.')
+                if d['checksum']!=body['checksum']:raise ValueError('version mismatch.')
                 if self.path=='/file':
                     return self.send(200,json.dumps(pack(d,body.get('remix') is True)).encode())
                 try:
@@ -307,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send(200,glb(d),'model/gltf-binary')
                     from production import package
                 except ImportError:
-                    raise ValueError('Üretim için ./setup-export çalıştırıp yeniden başlatın.')
+                    raise ValueError('run ./setup-export and restart for production.')
                 return self.send(200,package(d,centre=body.get('centre') is True),'application/zip')
             obj = request(self.path,body)
             if self.path == '/build':
@@ -330,13 +330,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
             print(repr(e),file=sys.stderr,flush=True)
-            return self.send(500,json.dumps(dict(error='Hesaplama veya kayıt başarısız. Son kayıt korundu.')).encode())
+            return self.send(500,json.dumps(dict(error='calculation or save failed. last save preserved.')).encode())
         self.send(200,payload)
 
 if __name__=='__main__':
     args = argparse.ArgumentParser()
     args.add_argument('--port',type=int,default=8765)
-    args.add_argument('--actor',help='Local test profile, e.g. ada or deniz')
+    args.add_argument('--actor',help='local test profile, e.g. ada or deniz')
     config=args.parse_args()
     port=config.port
     if config.actor:
@@ -345,7 +345,7 @@ if __name__=='__main__':
         DATA=DATA/'profiles'/PROFILE
     DATA.mkdir(parents=True,exist_ok=True)
     server = ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    print(f'Lilipli · http://127.0.0.1:{server.server_port}',flush=True)
+    print(f'lilipli · http://127.0.0.1:{server.server_port}',flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -13,11 +13,13 @@ from shapely import LineString
 from shapely.affinity import rotate
 from shapely.ops import substring
 
-def patterns(doc):
+def patterns(doc, *, legacy_tags=False):
+    # Recreate archived label geometry only when checking a previous bundle.
+    notch,fold_label,seam,dart=('V','KAT','D','P') if legacy_tags else ('v','fold','s','d')
     import workshop as w
     d=doc['design']
     lines,lens,issues=w.validate(d)
-    if d.get('draft') or d.get('regions') or d.get('pen') or d.get('trace'):issues.append('Açık çizimleri tamamlayın.')
+    if d.get('draft') or d.get('regions') or d.get('pen') or d.get('trace'):issues.append('finish open drawings.')
     if issues:raise ValueError(' '.join(issues))
     result=[]
     for p in d['panels']:
@@ -26,20 +28,20 @@ def patterns(doc):
         margin=p['allowance']
         cut=line.buffer(margin,join_style='mitre')
         if not cut.is_valid or cut.geom_type!='Polygon' or cut.interiors or not cut.buffer(1e-6).covers(line):
-            raise ValueError('Geçersiz kesim hattı '+pid)
+            raise ValueError('invalid cut line '+pid)
         # A swallowed inward notch may disappear entirely in a valid GEOS buffer.
         if margin and any(cut.exterior.distance(Point(q))>margin*1.6 for q in line.exterior.coords):
-            raise ValueError('İçbükey köşede paylar örtüşüyor. Payı azaltın.')
+            raise ValueError('allowances overlap at a concave corner. reduce the allowance.')
         fold=p.get('fold')
         if fold:
             edge=lines[pid,fold]
-            if len(edge.coords)!=2:raise ValueError('Kat için düz kenar seçin.')
+            if len(edge.coords)!=2:raise ValueError('select a straight edge for the fold.')
             a,b=edge.coords
             x,y=[(v-u)/edge.length*60000 for u,v in zip(a,b)]
             for k in (1,-1):
                 half=Polygon([(a[0]+x*i-y*j*k,a[1]+y*i+x*j*k) for i,j in [(-1,0),(1,0),(1,1),(-1,1)]])
                 if half.buffer(.0001).covers(line):break
-            else:raise ValueError('Kat hattı parçayı bölüyor.')
+            else:raise ValueError('fold line divides the panel.')
             cut=cut.intersection(half)
         marks=[]
         tags=[]
@@ -48,19 +50,19 @@ def patterns(doc):
             marks.append(pt)
             tags.append(label)
         for e in p['edges']:
-            for t in e.get('marks',[]):mark(e['id'],t,'V')
-            if e['id']==fold:mark(fold,.5,'KAT')
+            for t in e.get('marks',[]):mark(e['id'],t,notch)
+            if e['id']==fold:mark(fold,.5,fold_label)
         for i,s in enumerate(d['seams'],1):
             for side in ('a','b'):
                 q,e,a,b=s[side]
                 if q==pid:
                     for t,text in [(a,'>'),((a+b)/2,'~' if s['ease'] else ''),(b,'|')]:
-                        mark(e,t,'D'+str(i)+text)
+                        mark(e,t,seam+str(i)+text)
         legs=w.darts(p)
         for i,(a,tip,b) in enumerate(legs,1):
             marks.extend([Point(a),Point(b)])
-            tags.extend(['P'+str(i)]*2)
-        if cut.geom_type!='Polygon':raise ValueError('Kat payı geçersiz.')
+            tags.extend([dart+str(i)]*2)
+        if cut.geom_type!='Polygon':raise ValueError('invalid fold allowance.')
         result.append(dict(id=pid,sew=line,cut=cut,triangles=constrained_delaunay_triangles(line),
             notches=marks,legs=legs,info=dict(name=p['name'],count=p['count'],allowance=margin,grain_deg=p['grain'],
             fold=fold,tags=tags,edges=[dict(id=e['id'],length_mm=lines[pid,e['id']].length,
@@ -96,7 +98,7 @@ def annotate(piece):
         labels.append([max(left+1,tx),min(bottom-1,ty),text])
         end=cut.interpolate(cut.project(Point(x,y)))
         distance=math.dist((x,y),(end.x,end.y))
-        if distance>.01 and 'KAT' not in tags:
+        if distance>.01 and 'KAT' not in tags and 'fold' not in tags:
             k=min(3,distance*.6)/distance
             symbols.append(['notch',end.x,end.y,end.x+(x-end.x)*k,end.y+(y-end.y)*k])
     (x,y),(u,v)=piece['grain']
@@ -107,35 +109,35 @@ def annotate(piece):
             symbols.append(['arrow',u,v,u+k*(x-u+sign*(y-v)/2),v+k*(y-v-sign*(x-u)/2)])
     piece.update(labels=labels,symbols=symbols)
 
-def layout(doc, allowance=10, width=1500, centre=False):
+def layout(doc, allowance=10, width=1500, centre=False, *, legacy_tags=False):
     studio=doc.get('schema')==2
     if studio:
-        shapes,template=patterns(doc)
-        if not 400<=width<=3000:raise ValueError('En geçersiz.')
+        shapes,template=patterns(doc,legacy_tags=legacy_tags)
+        if not 400<=width<=3000:raise ValueError('invalid width.')
     elif doc['unit']!='m' or not 1<=allowance<=30 or not 400<=width<=3000:
-        raise ValueError('Check units, allowance and roll width')
+        raise ValueError('check units, allowance and roll width')
     if not studio:
         shapes=[]
         template=cut_plan(doc,centre)
     for panel in template.get('panels',[]):
         pid=panel['id']
         if not re.fullmatch('[a-zA-Z0-9_-]+',pid) or any(p['id']==pid for p in shapes):
-            raise ValueError('Invalid or duplicate panel')
+            raise ValueError('invalid or duplicate panel')
         line=Polygon([(x*1000,y*1000) for x,y in panel['points']])
         if not line.is_valid or line.area<=0:
-            raise ValueError('Invalid contour '+pid)
+            raise ValueError('invalid contour '+pid)
         cut=line.buffer(allowance,join_style='mitre')
         if cut.geom_type!='Polygon' or cut.interiors or not cut.covers(line):
-            raise ValueError('Invalid offset '+pid)
+            raise ValueError('invalid offset '+pid)
         triangles=constrained_delaunay_triangles(line)
         if abs(triangles.area-line.area)>1e-5 or not line.covers(triangles):
-            raise ValueError('Invalid panel triangulation')
+            raise ValueError('invalid panel triangulation')
         notches=[]
         for m in template.get('notches',[]):
             if m['edge'].split('.')[0]==pid:
                 point=Point(*(c*1000 for c in m['point_m']))
                 if line.boundary.distance(point)>0.01:
-                    raise ValueError('Detached notch')
+                    raise ValueError('detached notch')
                 notches.append(point)
         shapes.append(dict(id=pid,sew=line,cut=cut,triangles=triangles,notches=notches))
     # Keep grain vertical. Search non-overlapping rows without rotating pieces.
@@ -145,7 +147,7 @@ def layout(doc, allowance=10, width=1500, centre=False):
         left,top,right,bottom=p['cut'].bounds
         w,h=right-left,bottom-top
         if w>width:
-            raise ValueError('Roll too narrow for '+p['id'])
+            raise ValueError('roll too narrow for '+p['id'])
         row=next((r for r in rows if r[0]+w<=width and h<=r[2]),None)
         if row is None:
             row=[0,sum(r[2]+5 for r in rows),h]
@@ -157,7 +159,7 @@ def layout(doc, allowance=10, width=1500, centre=False):
         cut=moved(p['cut'])
         sew=moved(p['sew'])
         if any(cut.intersects(Polygon(q['cut'])) for q in pieces):
-            raise ValueError('Overlapping pieces')
+            raise ValueError('overlapping pieces')
         cx,cy=sew.centroid.coords[0]
         g=(sew.bounds[3]-sew.bounds[1])*0.22
         pieces.append(dict(id=p['id'],cut=list(cut.exterior.coords),sew=list(sew.exterior.coords),
@@ -169,7 +171,7 @@ def layout(doc, allowance=10, width=1500, centre=False):
             pieces[-1]['grain']=grainline(sew,p['info']['grain_deg'])
             annotate(pieces[-1])
     if not pieces:
-        raise ValueError('No pieces')
+        raise ValueError('no pieces')
     return dict(unit='mm',version=doc.get('version'),checksum=doc.get('checksum'),
         centre=centre,joins=template.get('joins',[]),cut_chains=template.get('chains',[]),
         spec=dict(lengths_mm=template['lengths_mm']) if studio else doc['spec'],seams=template['seams'],allowance=None if studio else allowance,roll_width=width,
@@ -246,7 +248,7 @@ def pdf(plan,paper):
             canvas.saveState()
             canvas.scale(mm,mm)
             canvas.setFont('Helvetica',3)
-            canvas.drawString(12,h-11,f"Lilipli v{plan['version']}  |  {paper}  {row+1}/{rows} - {col+1}/{cols}  |  100%  |  overlap 10 mm")
+            canvas.drawString(12,h-11,f"lilipli v{plan['version']}  |  {paper.lower()}  {row+1}/{rows} - {col+1}/{cols}  |  100%  |  overlap 10 mm")
             canvas.setLineWidth(.25)
             canvas.line(12,10,112,10)
             for x in [12,112]:canvas.line(x,8,x,12)
@@ -309,20 +311,23 @@ def measure(blob,doc):
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
             names=['layout.json','pieces.svg','pieces.dxf','A0.pdf','A4.pdf']
             if sorted(z.namelist())!=sorted(names) or sum(i.file_size for i in z.infolist())>32_000_000:
-                raise ValueError('Beklenmeyen paket içeriği.')
+                raise ValueError('unexpected package contents.')
             meta=json.loads(z.read('layout.json'))
             if doc.get('sourceVersion') and meta.get('checksum')==doc.get('source'):
                 doc=dict(doc,checksum=doc['source'],version=doc['sourceVersion'])
                 plan=layout(doc)
             if meta.get('checksum')!=doc['checksum'] or meta.get('version')!=doc['version']:
-                raise ValueError('Paket seçili sürüme ait değil.')
+                raise ValueError('package does not belong to selected version.')
             meta.pop('tiles',None)
-            if meta!=json.loads(json.dumps(plan)):raise ValueError('Kalıp kaydı sürümle eşleşmiyor.')
+            if meta!=json.loads(json.dumps(plan)):
+                plan=layout(doc,legacy_tags=True)
+                if meta!=json.loads(json.dumps(plan)):
+                    raise ValueError('pattern does not match version.')
             data=z.read('pieces.svg')
-            if data!=svg(plan).encode():raise ValueError('SVG konturu değişmiş.')
+            if data!=svg(plan).encode():raise ValueError('svg outline changed.')
             root=ET.fromstring(data)
     except (zipfile.BadZipFile,KeyError,AttributeError,RuntimeError,UnicodeError) as err:
-        raise ValueError('Kalıp paketi okunamadı.') from err
+        raise ValueError('could not read pattern package.') from err
     for p in plan['pieces']:
         group=root.find("./{*}g[@id='"+p['id']+"']")
         row=group.find("./{*}polyline[@data-role='sew']")
@@ -333,7 +338,7 @@ def measure(blob,doc):
             e['measured']=pts[start:stop]
             e['mm']=LineString(e['measured']).length
             start=stop-1
-        if start+1!=len(pts):raise ValueError('SVG dikiş hattı eksik.')
+        if start+1!=len(pts):raise ValueError('missing svg seam line.')
     return plan
 
 if __name__=='__main__':
@@ -352,6 +357,6 @@ if __name__=='__main__':
         from app import checksum
         content=dict(packet)
         tag=content.pop('checksum')
-        if tag!=checksum(content):raise ValueError('Revision checksum mismatch')
+        if tag!=checksum(content):raise ValueError('revision checksum mismatch')
     blob=package(packet,args.allowance,args.width,args.centre)
     with args.output.open('xb') as f:f.write(blob)

@@ -15,10 +15,10 @@ cargo build --offline --locked --release --lib --target "$triple"
 out=target/$triple/release
 args=(-sdk "$SDKROOT" -target "$swift" -module-cache-path "$PWD/target/swift-cache" -I sdk -O -parse-as-library)
 swiftc "${args[@]}" -emit-library -emit-module -module-name LilipliCloth \
-  -emit-module-path "$out/LilipliCloth.swiftmodule" sdk/Frame.swift "$out/liblilipli.a" \
+  -emit-module-path "$out/LilipliCloth.swiftmodule" sdk/frame.swift "$out/liblilipli.a" \
   -Xlinker -install_name -Xlinker @rpath/libLilipliCloth.dylib -o "$out/libLilipliCloth.dylib"
 if [[ $platform == macosx ]]; then
-  swiftc "${args[@]}" -I "$out" -L "$out" -lLilipliCloth sdk/Step.swift \
+  swiftc "${args[@]}" -I "$out" -L "$out" -lLilipliCloth sdk/step.swift \
     -Xlinker -rpath -Xlinker "@executable_path/$triple/release" -o target/step
 fi
 echo "$out/LilipliCloth.swiftmodule"

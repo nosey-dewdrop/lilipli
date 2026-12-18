@@ -1,230 +1,230 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lilipli · Atölye</title>
+  <title>lilipli · studio</title>
   <link rel="stylesheet" href="/studio.css" />
   <header>
-    <strong>Lilipli</strong><span id="who">Atölye</span> <button id="new">＋ Yeni tasarım</button
-    ><button id="undo">↶ Geri al</button><button id="redo">↷ Yinele</button>
-    <select id="versions" aria-label="Kayıtlar"></select>
-    <button id="save" class="solid">Sürüm kaydet</button>
-    <button id="open">Aç · JSON / ZIP</button><input id="upload" type="file" accept=".json,.zip" hidden />
-    <button id="journal" title="Son kayıttan beri montaj işlemleri">İşlemleri indir</button
-    ><button id="file">Tasarımı indir</button><button id="export">Kalıp paketi ↓</button
-    ><button id="social">Keşfet · Paylaş</button>
+    <strong>lilipli</strong><span id="who">studio</span> <button id="new">＋ new design</button
+    ><button id="undo">↶ undo</button><button id="redo">↷ redo</button>
+    <select id="versions" aria-label="saved versions"></select>
+    <button id="save" class="solid">save version</button>
+    <button id="open">open · json / zip</button><input id="upload" type="file" accept=".json,.zip" hidden />
+    <button id="journal" title="assembly edits since last save">download edits</button
+    ><button id="file">download design</button><button id="export">pattern pack ↓</button
+    ><button id="social">discover · share</button>
   </header>
-  <div id="bar"><span id="status" role="status">Atölye açılıyor…</span><span id="meta"></span></div>
+  <div id="bar"><span id="status" role="status">opening studio…</span><span id="meta"></span></div>
   <main>
     <section>
       <h2>
-        3D <small>Prova</small
-        ><select id="avatar" aria-label="Manken">
-          <option value="0">＋ Manken</option>
-          <option value="1">Terzi</option>
-          <option value=".88">Dar</option>
-          <option value="1.15">Geniş</option>
-          <option value="classic">Dönel</option>
-          <option value="anny-1">Anny · 0.6.2</option>
+        3d <small>fitting</small
+        ><select id="avatar" aria-label="dress form">
+          <option value="0">＋ dress form</option>
+          <option value="1">tailor</option>
+          <option value=".88">narrow</option>
+          <option value="1.15">wide</option>
+          <option value="classic">rotational</option>
+          <option value="anny-1">anny · 0.6.2</option>
         </select>
-        <button id="run" class="solid">▷ Başlat</button><button id="tick">8 adım</button
-        ><button id="reset">Yerleşim</button>
+        <button id="run" class="solid">▷ start</button><button id="tick">8 steps</button
+        ><button id="reset">reset pose</button>
       </h2>
       <nav id="threeTools">
-        <button data-mode="orbit">Döndür</button><button data-mode="pick">Seç</button
-        ><button data-mode="pen">3D kalem</button><button data-mode="move">Taşı</button
-        ><button data-mode="pin">İğne</button><button data-mode="pull">Çek</button
-        ><button data-mode="style">Stil çiz</button>
+        <button data-mode="orbit">rotate</button><button data-mode="pick">select</button
+        ><button data-mode="pen">3d pen</button><button data-mode="move">move</button
+        ><button data-mode="pin">pin</button><button data-mode="pull">pull</button
+        ><button data-mode="style">style line</button>
       </nav>
       <div class="space">
         <canvas id="scene"></canvas>
-        <div class="hint" id="start3">Manken ekle veya masada bir sınır çiz</div>
+        <div class="hint" id="start3">add a dress form or draw a boundary on the table</div>
         <div class="zoom">
-          <button id="focus3">Yaklaş</button><button id="shoulder">Omuz</button><button id="rear">Sırt</button
+          <button id="focus3">zoom in</button><button id="shoulder">shoulder</button><button id="rear">back</button
           ><button id="left">↶ 20°</button><button id="right">↷ 20°</button><button id="less">−</button
-          ><button id="more">＋</button><button id="home">Ortala</button>
+          ><button id="more">＋</button><button id="home">center</button>
         </div>
       </div>
       <footer>
-        <span id="live"></span><button id="fold">Katla</button><button id="clearPins">İğneleri çıkar</button>
+        <span id="live"></span><button id="fold">fold</button><button id="clearPins">unpin all</button>
       </footer>
     </section>
     <section>
       <h2>
-        2D <small>Kalıp masası · mm</small><button id="finish" class="solid">Kapat · Kumaş</button
-        ><button id="cancel">Vazgeç</button>
+        2d <small>pattern table · mm</small><button id="finish" class="solid">close · fabric</button
+        ><button id="cancel">cancel</button>
       </h2>
       <nav id="twoTools">
-        <button data-mode="edit">Seç</button><button data-mode="poly">Çizgi / Çokgen</button
-        ><button data-mode="curve">Eğri</button><button data-mode="free">Kalem</button
-        ><button data-mode="rect">Dörtgen</button><button data-mode="oval">Oval</button
-        ><button data-mode="slash">Kes</button>
+        <button data-mode="edit">select</button><button data-mode="poly">line / polygon</button
+        ><button data-mode="curve">curve</button><button data-mode="free">freehand</button
+        ><button data-mode="rect">rectangle</button><button data-mode="oval">oval</button
+        ><button data-mode="slash">cut</button>
       </nav>
       <div class="board">
         <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
-        <div id="start2" class="hint">İlk nokta için dokun</div>
+        <div id="start2" class="hint">tap to place the first point</div>
         <div class="zoom">
-          <button id="pan">Kaydır</button><button id="minus">−</button><button id="plus">＋</button
-          ><button id="fit">Sığdır</button>
+          <button id="pan">pan</button><button id="minus">−</button><button id="plus">＋</button
+          ><button id="fit">fit</button>
         </div>
       </div>
       <footer>
-        <span id="stats"></span><button id="add">Nokta ekle</button><button id="drop">Noktayı sil</button>
+        <span id="stats"></span><button id="add">add point</button><button id="drop">delete point</button>
       </footer>
     </section>
     <aside>
       <output hidden id="dev"></output>
       <label id="portable" hidden
-        >Fizik
+        >physics
         <select id="backend">
-          <option value="native">Rust · sunucu</option>
-          <option value="wasm">WASM · tarayıcı</option>
-          <option value="compare">Rust ve WASM karşılaştır</option>
-          <option value="nedo">NeDO · CPU · tek kumaş</option>
-          <option value="nedo-compact">NeDO · kompakt · CPU</option>
+          <option value="native">rust · server</option>
+          <option value="wasm">wasm · browser</option>
+          <option value="compare">compare rust and wasm</option>
+          <option value="nedo">nedo · cpu · single panel</option>
+          <option value="nedo-compact">nedo · compact · cpu</option>
         </select></label
       >
       <output hidden id="delta"></output>
-      <button id="strain" hidden>Dökümü ölç</button>
-      <button id="hotspot" hidden>En yüksek gerinime git</button>
+      <button id="strain" hidden>measure drape</button>
+      <button id="hotspot" hidden>show peak strain</button>
       <output hidden id="loaded"></output>
-      <label id="contact"><input id="self" type="checkbox" /> Sürekli öz temas · deneysel</label>
+      <label id="contact"><input id="self" type="checkbox" /> continuous self-contact · experimental</label>
       <div id="regionBox" hidden>
-        <h3>Manken üzerinde</h3>
+        <h3>on the form</h3>
         <div id="regions"></div>
-        <label>Mesafe · mm<input type="number" id="offset" value="8" min="0" max="80" /></label
-        ><label>Bolluk · %<input type="number" id="ease" value="0" min="0" max="25" /></label>
+        <label>offset · mm<input type="number" id="offset" value="8" min="0" max="80" /></label
+        ><label>ease · %<input type="number" id="ease" value="0" min="0" max="25" /></label>
         <div id="quality">
           <label
-            >Yöntem<select id="method">
-              <option value="arap">ARAP</option>
-              <option value="lscm">LSCM · libigl</option>
+            >method<select id="method">
+              <option value="arap">arap</option>
+              <option value="lscm">lscm · libigl</option>
             </select></label
           >
-          <label>Çözgü yönü °<input type="number" id="fiber" value="0" /></label>
-          <label>Uzama sınırı ± %<input type="number" id="limit" value="6" /></label>
-          <label>Kayma sınırı ± °<input type="number" id="shear" value="6" /></label>
-          <label>Bölme açısı °<input type="number" id="direction" value="90" /></label>
-          <label>Bölme konumu %<input type="number" id="position" value="50" min="1" max="99" /></label>
+          <label>warp angle °<input type="number" id="fiber" value="0" /></label>
+          <label>stretch limit ± %<input type="number" id="limit" value="6" /></label>
+          <label>shear limit ± °<input type="number" id="shear" value="6" /></label>
+          <label>split angle °<input type="number" id="direction" value="90" /></label>
+          <label>split position %<input type="number" id="position" value="50" min="1" max="99" /></label>
         </div>
-        <label><input id="auto" type="checkbox" checked /> Ortak sınırları dik</label>
+        <label><input id="auto" type="checkbox" checked /> sew shared edges</label>
         <div class="row">
-          <button id="close3">Alanı kapat</button><button id="flatten" class="solid">Kalıba aç</button
-          ><button id="split">Böl</button><button id="removeRegion">Alanı sil</button>
+          <button id="close3">close region</button><button id="flatten" class="solid">flatten</button
+          ><button id="split">split</button><button id="removeRegion">delete region</button>
         </div>
-        <label><input id="correct" type="checkbox" />Yüzey noktasını taşı</label>
+        <label><input id="correct" type="checkbox" />move surface point</label>
         <div class="row">
-          <input type="number" id="arcAmount" value="33" aria-label="Kavis yüzdesi" /> %
-          <button id="arc3">Son kenarı eğ</button>
+          <input type="number" id="arcAmount" value="33" aria-label="curvature percent" /> %
+          <button id="arc3">bend last edge</button>
         </div>
       </div>
       <div id="styleBox" hidden>
-        <h3>Stil çizgisi</h3>
+        <h3>style line</h3>
         <div class="row">
-          <button id="guide">Yardımcı çizgi</button><button id="cut">Kes</button
-          ><button id="cutsew">Kes ve dik</button><button id="useGuide">Son izi seç</button>
+          <button id="guide">guide</button><button id="cut">cut</button
+          ><button id="cutsew">cut and sew</button><button id="useGuide">select last line</button>
         </div>
       </div>
-      <h3 id="pieceTitle">Çalışma</h3>
+      <h3 id="pieceTitle">workspace</h3>
       <div id="help"></div>
       <div id="props" hidden>
         <div class="row">
-          <select id="panel" aria-label="Parça"></select
-          ><button id="delete">Parçayı sil</button>
+          <select id="panel" aria-label="panel"></select
+          ><button id="delete">delete panel</button>
         </div>
         <div id="metrics"></div>
         <div class="row">
-          <button id="remeasure">Yeniden ölç</button> <button id="extend" hidden>Yüzeye bağla</button>
+          <button id="remeasure">measure again</button> <button id="extend" hidden>map to form</button>
         </div>
         <div id="extension" hidden>
           <div id="prediction"></div>
           <div class="row">
-            <button id="confirmExt" class="solid">Uygula</button><button id="cancelExt">Vazgeç</button>
+            <button id="confirmExt" class="solid">apply</button><button id="cancelExt">cancel</button>
           </div>
         </div>
         <div class="row">
-          <select id="edge" aria-label="Kenar"></select
-          ><input id="mm" aria-label="Kenar mm" type="number" step=".1" /><button id="resize">
-            mm uygula
+          <select id="edge" aria-label="edge"></select
+          ><input id="mm" aria-label="edge length in mm" type="number" step=".1" /><button id="resize">
+            apply mm
           </button>
         </div>
         <div class="row">
-          <button id="bendEdge">Eğri yap</button><button id="straight">Düzelt</button
-          ><button id="notch">Çentik</button><button id="onFold">Kat yeri</button>
+          <button id="bendEdge">bend</button><button id="straight">straighten</button
+          ><button id="notch">notch</button><button id="onFold">fold line</button>
         </div>
         <details>
-          <summary>Pens · düz kenar</summary>
+          <summary>dart · straight edge</summary>
           <div class="row">
-            En <input id="intake" type="number" value="20" /> Boy
+            width <input id="intake" type="number" value="20" /> depth
             <input id="dartDepth" type="number" value="70" /> mm
           </div>
           <div class="row">
-            <button id="dart">Pens uygula</button><button id="removeDart">Pensi sil</button>
+            <button id="dart">apply dart</button><button id="removeDart">remove dart</button>
           </div>
         </details>
-        <h3>Dikiş <small id="pairInfo"></small></h3>
+        <h3>seam <small id="pairInfo"></small></h3>
         <div class="row">
-          % <input id="from" aria-label="Başlangıç" value="0" type="number" /><input
+          % <input id="from" aria-label="start" value="0" type="number" /><input
             id="to"
-            aria-label="Bitiş"
+            aria-label="end"
             value="100"
             type="number"
-          /><button id="first">A seç</button><button id="second">B seç</button>
+          /><button id="first">pick a</button><button id="second">pick b</button>
         </div>
         <div class="row">
-          <label><input type="checkbox" id="reverse" checked />Ters</label
-          ><label><input type="checkbox" id="gather" />Yedir / büz</label
-          ><button id="sew" class="solid">Dik</button>
+          <label><input type="checkbox" id="reverse" checked />reverse</label
+          ><label><input type="checkbox" id="gather" />ease / gather</label
+          ><button id="sew" class="solid">sew</button>
         </div>
         <div id="pairs"></div>
         <details open>
-          <summary>Parça ve yerleşim</summary>
+          <summary>panel and placement</summary>
           <div class="row">
-            <button id="copy">Çoğalt</button><button id="mirror">Aynala</button
-            ><button id="union">Birleştir</button><button id="origin">İlk konum</button>
+            <button id="copy">duplicate</button><button id="mirror">mirror</button
+            ><button id="union">join</button><button id="origin">initial pose</button>
           </div>
-          <label>Ad<input id="name" maxlength="42" /></label>
-          <label>Pay · mm<input type="number" id="allowance" /></label
-          ><label>Kesim adedi<input type="number" id="count" /></label
-          ><label>İplik yönü · °<input type="number" id="grain" /></label>
-          <label>Derinlik · mm<input type="number" id="depth" /></label
-          ><label>Döndür · °<input type="number" id="yaw" /></label
-          ><label>Eğim · °<input type="number" id="roll" /></label>
+          <label>name<input id="name" maxlength="42" /></label>
+          <label>allowance · mm<input type="number" id="allowance" /></label
+          ><label>cut quantity<input type="number" id="count" /></label
+          ><label>grain angle · °<input type="number" id="grain" /></label>
+          <label>depth · mm<input type="number" id="depth" /></label
+          ><label>rotate · °<input type="number" id="yaw" /></label
+          ><label>tilt · °<input type="number" id="roll" /></label>
         </details>
         <details open>
-          <summary>Kumaş</summary>
-          <label>Renk<input id="color" type="color" /></label
-          ><label>Çizgili baskı<input id="print" type="checkbox" /></label>
-          <label>Ağırlık · g/m²<input type="number" id="mass" /></label
-          ><label>Gerilme direnci<input type="number" id="stretch" /></label
-          ><label>Bükülme direnci<input type="number" id="bend" /></label>
+          <summary>fabric</summary>
+          <label>color<input id="color" type="color" /></label
+          ><label>striped print<input id="print" type="checkbox" /></label>
+          <label>weight · g/m²<input type="number" id="mass" /></label
+          ><label>stretch resistance<input type="number" id="stretch" /></label
+          ><label>bending resistance<input type="number" id="bend" /></label>
         </details>
       </div>
-      <a href="/skirt">Önceki etek atölyesi ↗</a>
+      <a href="/skirt">legacy skirt studio ↗</a>
     </aside>
   </main>
   <dialog id="check">
-    <h2>Kalıp kontrolü <small id="source"></small><button id="leave">Atölyeye dön</button></h2>
+    <h2>pattern check <small id="source"></small><button id="leave">back to studio</button></h2>
     <div class="row">
-      <select id="checkPanel" aria-label="Ölçülecek parça"></select
-      ><select id="checkEdge" aria-label="Ölçülecek kenar"></select>
+      <select id="checkPanel" aria-label="panel to measure"></select
+      ><select id="checkEdge" aria-label="edge to measure"></select>
     </div>
     <svg id="printView" xmlns="http://www.w3.org/2000/svg"></svg>
     <h2 id="readout"></h2>
-    <p>Siyah kesim hattı · Yeşil dikiş hattı · Turuncu ölçülen kenar</p>
+    <p>black cut line · green seam line · orange measured edge</p>
     <p id="audit"></p>
   </dialog>
   <dialog id="gallery">
-    <h2>Keşfet <small>Yerel profiller</small><button id="back">Atölyeye dön</button></h2>
+    <h2>discover <small>local profiles</small><button id="back">back to studio</button></h2>
     <div class="row">
-      <input id="title" placeholder="Tasarım adı" /><select id="visibility">
-        <option value="public">Herkes</option>
-        <option value="private">Özel</option></select
-      ><label><input id="allow" type="checkbox" />Kopya izni</label
-      ><button id="publish" class="solid">Paylaş</button>
+      <input id="title" placeholder="design name" /><select id="visibility">
+        <option value="public">everyone</option>
+        <option value="private">private</option></select
+      ><label><input id="allow" type="checkbox" />allow remix</label
+      ><button id="publish" class="solid">share</button>
     </div>
     <div class="row">
-      <input id="query" placeholder="Tasarım veya kişi" /><button id="search">Ara</button
-      ><button id="saved">Gardırop</button><button id="following">Takip</button>
+      <input id="query" placeholder="design or creator" /><button id="search">search</button
+      ><button id="saved">wardrobe</button><button id="following">following</button>
     </div>
     <p id="feedback"></p>
     <div id="cards"></div>

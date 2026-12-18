@@ -110,10 +110,10 @@ def verify(blob, packet):
                     assert abs(float(a) * 25.4 / 72 - b) < 0.001
                 assert (
                     "100 mm" in page.extract_text()
-                    and "Lilipli v" + str(plan["version"]) in page.extract_text()
+                    and "lilipli v" + str(plan["version"]) in page.extract_text()
                 )
                 if any(p.get("darts") for p in plan["pieces"]):
-                    assert "P1" in page.extract_text()
+                    assert "d1" in page.extract_text()
                 content = page.get_contents().get_data()
                 assert b"12 10 m 112 10 l" in content and b"2.834646" in content
                 paths = []
@@ -258,9 +258,9 @@ def run(page):
             click("second")
             p.check("#reverse")
             click("sew", True)
-            assert "farkı" in p.inner_text("#status")
+            assert "difference" in p.inner_text("#status")
             snap("decision" + str(j))
-            p.get_by_text("Yedir", exact=True).click()
+            p.get_by_text("ease", exact=True).click()
             wait()
         snap("partial")
         mode("slash")
@@ -399,7 +399,7 @@ def run(page):
             p.fill("#limit", "11")
             p.fill("#shear", "9")
             click("flatten", True)
-            assert "sınır aşıldı" in p.inner_text("#dev")
+            assert "limit exceeded" in p.inner_text("#dev")
             click("focus3", True)
             snap("proposal")
             click("split")
@@ -408,8 +408,8 @@ def run(page):
         print(p.inner_text("#dev"), p.inner_text("#pairs"))
         assert not p.locator("#regionBox").is_visible()
         snap("flat")
-        while p.get_by_text("Yedir", exact=True).count():
-            p.get_by_text("Yedir", exact=True).first.click()
+        while p.get_by_text("ease", exact=True).count():
+            p.get_by_text("ease", exact=True).first.click()
             wait(True)
         choose("panel", 0)
         choose("edge", 0 if alt else 2)
@@ -472,7 +472,7 @@ def run(page):
                 assert p.locator("[data-gap]").count() > 0
                 click("redo")
                 click("remeasure")
-                assert "Bağlı" in p.inner_text("#metrics") and "dışında" not in p.inner_text("#metrics")
+                assert "mapped" in p.inner_text("#metrics") and "outside" not in p.inner_text("#metrics")
                 assert abs(float(p.input_value("#mm")) - target) < 0.01
                 snap("extended")
             if not alt:
@@ -487,11 +487,11 @@ def run(page):
                 snap("style")
                 click("cutsew")
                 snap("joined")
-                assert "4 parça" in p.inner_text("#meta")
+                assert "4 panels" in p.inner_text("#meta")
                 p.fill("#depth", "60")
                 p.press("#depth", "Tab")
                 wait()
-                p.locator("#pairs .row").last.get_by_text("Sök").click()
+                p.locator("#pairs .row").last.get_by_text("unpick").click()
                 wait()
                 snap("apart")
                 free, freeframe = tick()
@@ -506,8 +506,8 @@ def run(page):
             strain = measure.value.json()["document"]
             if p.locator("#hotspot").is_visible():
                 click("hotspot")
-            assert p.input_value("#panel") == strain["peak"] and "En yüksek" in p.inner_text("#loaded")
-            assert "Dikili" in p.inner_text("#live") or alt
+            assert p.input_value("#panel") == strain["peak"] and "peak" in p.inner_text("#loaded")
+            assert "sewn" in p.inner_text("#live") or alt
             assert p.locator("[data-load]").count() == 1
             snap("strain")
             computed_text = p.inner_text("#live")
@@ -523,7 +523,7 @@ def run(page):
                 try:
                     for _ in range(3):
                         click("tick")
-                    assert not requests and "WASM · 8 adım" in p.inner_text("#delta")
+                    assert not requests and "wasm · 8 steps" in p.inner_text("#delta")
                     snap("offline")
                 finally:
                     p.context.set_offline(False)
@@ -571,8 +571,8 @@ def run(page):
 
                 print("8 steps mm, free/sewn", gap(free, freeframe), gap(mesh, positions))
                 assert gap(free, freeframe) > gap(mesh, positions) + 1
-                assert f"Sökük {gap(free, freeframe):.2f} mm" in released_text
-                assert f"Dikili {gap(mesh, positions):.2f} mm" in computed_text
+                assert f"open {gap(free, freeframe):.2f} mm" in released_text
+                assert f"sewn {gap(mesh, positions):.2f} mm" in computed_text
             cmd = [
                 sys.executable,
                 root / "assembly.py",
@@ -608,10 +608,10 @@ def run(page):
             assert delta < 1e-6
         else:
             click("run")
-            p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+            p.wait_for_function("document.querySelector('#live').textContent.includes('steps')")
             pause(1250)
             click("run")
-            assert "adım" in p.inner_text("#live")
+            assert "steps" in p.inner_text("#live")
             snap("contact")
             click("reset")
             if not alt:
@@ -624,13 +624,13 @@ def run(page):
                 click("cutsew")
                 snap("joined")
                 joined = int(p.inner_text("#live").split()[3])
-                assert "4 parça" in p.inner_text("#meta")
-                p.locator("#pairs .row").last.get_by_text("Sök").click()
+                assert "4 panels" in p.inner_text("#meta")
+                p.locator("#pairs .row").last.get_by_text("unpick").click()
                 wait()
                 snap("apart")
                 assert int(p.inner_text("#live").split()[3]) < joined
                 click("run")
-                p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+                p.wait_for_function("document.querySelector('#live').textContent.includes('steps')")
                 pause(700)
                 click("run")
                 snap("free")
@@ -639,7 +639,7 @@ def run(page):
                 for _ in range(4):
                     click("undo")
                 click("reset")
-                assert "3 parça · 2 dikiş" in p.inner_text("#meta")
+                assert "3 panels · 2 seams" in p.inner_text("#meta")
 
     else:
         mode("curve")
@@ -652,7 +652,7 @@ def run(page):
             point(board(*q))
         click("finish")
         snap("free")
-        assert "1 parça" in p.inner_text("#meta")
+        assert "1 panel" in p.inner_text("#meta")
         if alt:
             before = p.input_value("#mm")
             p.fill("#mm", "-40")
@@ -677,8 +677,8 @@ def run(page):
                     click("tick")
                 resp = ev.value
                 assert resp.ok, resp.text()
-                p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
-                assert "64 adım" in p.inner_text("#live")
+                p.wait_for_function("document.querySelector('#live').textContent.includes('steps')")
+                assert "64 steps" in p.inner_text("#live")
                 (out / (backend + ".bin")).write_bytes(resp.body())
                 with p.expect_response(lambda r: r.url.endswith("/strain")) as data:
                     click("strain")
@@ -694,7 +694,7 @@ def run(page):
             assert not p.locator("#loaded").is_visible()
             p.check("#self")
             click("tick", True)
-            assert "öz teması" in p.inner_text("#status")
+            assert "self-contact" in p.inner_text("#status")
             assert read("ada", 1)["design"] == packet["recipe"]
             p.uncheck("#self")
             click("reset")
@@ -773,11 +773,11 @@ def run(page):
             p.mouse.move(*screen(237, 330))
             p.mouse.up()
             p.wait_for_function(
-                "document.querySelector('#live').textContent.includes('adım') && parseInt(document.querySelector('#live').textContent)>=32"
+                "document.querySelector('#live').textContent.includes('steps') && parseInt(document.querySelector('#live').textContent)>=32"
             )
         else:
             drag(screen(80, 400), screen(237, 330))
-        p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+        p.wait_for_function("document.querySelector('#live').textContent.includes('steps')")
         pause(700)
         click("run")
         snap("pulled")
@@ -801,7 +801,7 @@ def run(page):
             click("guide")
             click("useGuide")
             click("cut")
-            assert "2 parça" in p.inner_text("#meta")
+            assert "2 panels" in p.inner_text("#meta")
             assert p.locator("#edge option").count() < 10
             snap("fold-cut")
             click("undo")
@@ -823,7 +823,7 @@ def run(page):
             click("correct")
             drag(screen(82, 229), screen(91, 237))
             click("flatten")
-            assert "1 parça" in p.inner_text("#meta")
+            assert "1 panel" in p.inner_text("#meta")
             snap("surface-curve")
             click("new")
             choose("avatar", 4)
@@ -831,12 +831,12 @@ def run(page):
                 point(screen(x, y))
             click("close3")
             click("flatten", True)
-            assert "Atkı" in p.inner_text("#status")
+            assert "weft" in p.inner_text("#status")
             snap("rejected")
             click("split")
             click("flatten", True)
-            assert "farkı" in p.inner_text("#status")
-            p.locator("#pairs").get_by_text("Yedir").click()
+            assert "difference" in p.inner_text("#status")
+            p.locator("#pairs").get_by_text("ease").click()
             wait()
             snap("corrected")
             click("new")
@@ -861,7 +861,7 @@ def run(page):
             click("more")
             scale *= 1.25
         snap("flat")
-        assert "2 parça · 1 dikiş" in p.inner_text("#meta")
+        assert "2 panels · 1 seam" in p.inner_text("#meta")
         click("bendEdge")
         snap("crease")
         mode("style")
@@ -870,7 +870,7 @@ def run(page):
         snap("line")
         click("cutsew" if alt else "cut")
         snap("cut")
-        assert "3 parça" in p.inner_text("#meta")
+        assert "3 panels" in p.inner_text("#meta")
         mode("move")
         drag(screen(-80, 245), screen(-160, 327))
         snap("separated")
@@ -878,17 +878,17 @@ def run(page):
             # Keep a real dart on an unsewn straight edge of the second surface.
             choose("panel", 0)
             choose("edge", 1)
-            p.get_by_text("Pens · düz kenar").click()
+            p.get_by_text("dart · straight edge").click()
             p.fill("#intake", "18")
             p.fill("#dartDepth", "48")
             click("dart")
             snap("dart")
-            p.get_by_text("Pens · düz kenar").click()
+            p.get_by_text("dart · straight edge").click()
             choose("panel", 2)
             click("origin")
-            p.locator("#pairs .row").last.get_by_text("Sök").click()
+            p.locator("#pairs .row").last.get_by_text("unpick").click()
             wait()
-            assert "2 dikiş" in p.inner_text("#meta")
+            assert "2 seams" in p.inner_text("#meta")
         if not alt:
             # Match the two new horizontal edges by their visible coordinates.
             shared = []
@@ -916,29 +916,29 @@ def run(page):
             snap("direction")
             click("sew")
             snap("sewn")
-            assert "3 dikiş" in p.inner_text("#meta")
+            assert "3 seams" in p.inner_text("#meta")
             mode("pin")
             point(screen(82, 164))
             click("run")
-            p.wait_for_function("document.querySelector('#live').textContent.includes('adım')")
+            p.wait_for_function("document.querySelector('#live').textContent.includes('steps')")
             pause(1250)
             click("run")
             snap("held")
-            p.locator("#pairs .row").last.get_by_text("Sök").click()
+            p.locator("#pairs .row").last.get_by_text("unpick").click()
             wait()
-            assert "2 dikiş" in p.inner_text("#meta")
+            assert "2 seams" in p.inner_text("#meta")
             snap("opened")
             click("undo")
-            assert "3 dikiş" in p.inner_text("#meta")
+            assert "3 seams" in p.inner_text("#meta")
             click("redo")
-            assert "2 dikiş" in p.inner_text("#meta")
+            assert "2 seams" in p.inner_text("#meta")
             click("run")
             pause(900)
             click("run")
             snap("released")
             click("reset")
             click("undo")
-            assert "3 dikiş" in p.inner_text("#meta")
+            assert "3 seams" in p.inner_text("#meta")
             choose("panel", 2)
             click("origin")
             snap("assembled")
@@ -965,34 +965,34 @@ def run(page):
     assert version(2)
     assert json.loads(download("file").read_bytes())["recipe"] == original["design"]
     snap("restart")
-    post("Kavis", True)
+    post("curve", True)
     if alt:
         click("save")
-        post("Kapalı", False)
+        post("closed", False)
         click("save")
-        post("Saklı", False, True)
+        post("hidden", False, True)
     stop()
     go(start("deniz"))
     click("social")
     snap("discover")
     if alt:
-        assert "Saklı" not in p.inner_text("#cards") and "Kopya kapalı" in p.inner_text("#cards")
+        assert "hidden" not in p.inner_text("#cards") and "remix disabled" in p.inner_text("#cards")
         import sqlite3
 
         with sqlite3.connect(out / "data" / "network.sqlite") as db:
             ids = dict(db.execute("SELECT title,id FROM posts"))
         for dest, title in [
-            ("preview", "Saklı"),
-            ("remix", "Saklı"),
-            ("download", "Saklı"),
-            ("remix", "Kapalı"),
+            ("preview", "hidden"),
+            ("remix", "hidden"),
+            ("download", "hidden"),
+            ("remix", "closed"),
         ]:
             res = p.request.post(p.url + dest, data={"id": ids[title]})
             assert res.status == 403 and "recipe" not in res.text()
-    card = p.locator("article").filter(has_text="Kavis")
-    card.get_by_text("Sakla").click()
+    card = p.locator("article").filter(has_text="curve")
+    card.get_by_text("save").click()
     wait()
-    card.get_by_text("Kopyamı aç").click()
+    card.get_by_text("open my copy").click()
     wait()
     assert read("deniz", 1)["design"] == original["design"] and original["design"]["panels"][0]["print"]
     choose("panel", 0)
@@ -1039,7 +1039,7 @@ def run(page):
     snap("package")
     pause(1200)
     click("leave")
-    post("Yeni kavis")
+    post("new curve")
     stop()
     go(start("ada"))
     p.select_option("#versions", "2")
@@ -1051,7 +1051,7 @@ def run(page):
     if alt or mount:
         p.set_input_files("#upload", path)
         wait(True)
-        assert "seçili sürüme" in p.inner_text("#status")
+        assert "selected version" in p.inner_text("#status")
     if alt:
         p.set_input_files("#upload", root / "examples/stripe.json")
         wait()

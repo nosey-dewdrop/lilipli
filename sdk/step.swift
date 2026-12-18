@@ -19,7 +19,7 @@ struct Step {
             }
             FileHandle.standardOutput.write(output)
         } catch {
-            FileHandle.standardError.write(Data("Invalid physics frame\n".utf8))
+            FileHandle.standardError.write(Data("invalid physics frame\n".utf8))
             exit(2)
         }
     }

@@ -60,7 +60,7 @@ HEIGHT = (len(SECTIONS) - 1) * STEP
 @lru_cache(maxsize=3)
 def form(size, version=VERSION):
     if version not in (VERSION, MEASURED):
-        raise ValueError("Bilinmeyen manken.")
+        raise ValueError("unknown dress form.")
     if version == MEASURED:
         from pathlib import Path
         import json
@@ -119,7 +119,7 @@ def form(size, version=VERSION):
 def anchor(q):
     x, y = q
     if not 0 <= y <= HEIGHT:
-        raise ValueError("Nokta mankenin çizilebilir alanı dışında.")
+        raise ValueError("point outside the drawing area on the form.")
     i, j = math.floor(x / STEP), min(HEIGHT // STEP - 1, math.floor(y / STEP))
     a, b = x / STEP - i, y / STEP - j
     f = 2 * (j * N + i % N)
@@ -152,7 +152,7 @@ def patch(body, points):
     shape = Polygon(points)
     x, y, u, v = shape.bounds
     if not shape.is_valid or shape.area < 5 or u - x >= PERIOD or y < 0 or v > HEIGHT:
-        raise ValueError("Alan kesişiyor, çok küçük veya manken sınırını aşıyor.")
+        raise ValueError("region overlaps itself, is too small or extends beyond the form.")
     cells = []
     ids = {}
     fraction = []
@@ -168,7 +168,7 @@ def patch(body, points):
                 fraction.append(piece.area * 2 / STEP**2)
                 centres.append(list(piece.representative_point().coords[0]))
     if not cells or len(ids) > 1300:
-        raise ValueError("Alanı daha küçük bölgelere ayırın.")
+        raise ValueError("split the region into smaller areas.")
     xyz = np.array([sample(body, q) for q in ids])
     return np.array(list(ids), float), xyz, np.array(cells), np.array(fraction), centres
 
@@ -190,7 +190,7 @@ def metric_frame(uv, xyz, faces, weights):
     y = (a * b).sum(axis=1) / x
     h = np.linalg.norm(np.cross(a, b), axis=1) / x
     if not np.all(np.isfinite(h)) or min(h) < 1e-7:
-        raise ValueError("Bozuk yüzey üçgeni.")
+        raise ValueError("invalid surface triangle.")
     area = x * h * weights / 2
     basis = np.zeros((len(faces), 2, 3))
     basis[:, 0, 1] = 1 / x
@@ -211,14 +211,14 @@ def solve(uv, xyz, faces, weights, method="arap"):
     basis, area = metric_frame(uv, xyz, faces, weights)
     if method == "lscm":
         if not has_igl():
-            raise ValueError("LSCM için libigl 2.6.3 ve scipy 1.18.1 gerekli.")
+            raise ValueError("lscm requires libigl 2.6.3 and scipy 1.18.1.")
         try:
             import igl
         except ImportError as exc:
-            raise ValueError("libigl açılamadı. ARAP seçin.") from exc
+            raise ValueError("could not load libigl. select arap.") from exc
         B = igl.boundary_loop(faces)
         if len(B) < 3:
-            raise ValueError("LSCM için açık sınır gerekir.")
+            raise ValueError("lscm requires an open boundary.")
         anchors = B[[0, len(B) // 2]]
         candidate, _ = igl.lscm(xyz, faces, anchors, uv[anchors])
         # LSCM is defined only up to similarity. Match area and orient to chart.
@@ -226,11 +226,11 @@ def solve(uv, xyz, faces, weights, method="arap"):
         candidate = candidate @ (u @ vt)
         det = np.linalg.det(basis @ candidate[faces])
         if not np.isfinite(det).all() or det.min() <= 0:
-            raise ValueError("LSCM katlandı. Bölün veya ARAP seçin.")
+            raise ValueError("lscm folded over. split the region or select arap.")
         candidate *= np.sqrt(area.sum() / (area @ det))
         return candidate, basis, area
     if method != "arap":
-        raise ValueError("Açınım yöntemi geçersiz.")
+        raise ValueError("invalid flattening method.")
     return relax(uv - uv[0], faces, basis, area, 1), basis, area
 
 
@@ -241,7 +241,7 @@ def relax(flat, faces, basis, area, fixed):
     try:
         inverse = np.linalg.inv(stiffness[fixed:, fixed:])
     except np.linalg.LinAlgError:
-        raise ValueError("Açınım bağlantısız. Bölgeyi ayırın.") from None
+        raise ValueError("disconnected map. split the region.") from None
     pins = stiffness[fixed:, :fixed] @ flat[:fixed]
     for _ in range(60):
         grad = basis @ flat[faces]
@@ -263,7 +263,7 @@ def audit(flat, faces, basis, area, grain):
     grad = basis @ flat[faces]
     det = np.linalg.det(grad)
     if not np.isfinite(grad).all() or np.min(det) <= 1e-6:
-        raise ValueError("Ters veya çökmüş üçgen. Bölgeyi daraltın.")
+        raise ValueError("inverted or collapsed triangle. narrow the region.")
     metrics = np.column_stack((directional(np.linalg.inv(grad), grain), (det - 1) * 100))
     total = float((area * det).sum() / area.sum() - 1) * 100
     return metrics, total
@@ -309,11 +309,11 @@ def strain(part, positions):
         or not np.isfinite(xyz).all()
         or not -180 <= part["grain"] <= 180
     ):
-        raise ValueError("Gerinim için geçersiz ağ.")
+        raise ValueError("invalid mesh for strain measurement.")
     rest = xy[f[:, 1:]] - xy[f[:, :1]]
     live = xyz[f[:, 1:]] - xyz[f[:, :1]]
     if np.min(np.abs(np.linalg.det(rest))) < 1e-8:
-        raise ValueError("Sıfır alanlı kalıp üçgeni.")
+        raise ValueError("zero-area pattern triangle.")
     projected = np.linalg.norm(np.cross(live[:, 0], live[:, 1]), axis=1)
     if np.min(projected) < 1e-8:
         return dict(face=int(np.argmin(projected)), collapsed=True)
@@ -375,7 +375,7 @@ def develop(region, size, offset, ease, grain, limit, shear, origin, version=VER
         chains.append(chain)
     outline = Polygon([q for chain in chains for q in chain[:-1]])
     if not outline.is_valid or outline.area < 4:
-        raise ValueError("Açınım üst üste biniyor. Bölgeyi ayırın.")
+        raise ValueError("overlapping map. split the region.")
     p = part([seq[0] for seq in chains], grain=grain)
     perimeter = 0
     for i, (edge, path) in enumerate(zip(p["edges"], chains)):
@@ -387,7 +387,7 @@ def develop(region, size, offset, ease, grain, limit, shear, origin, version=VER
         dx, dy = np.subtract(path[-1], path[0])
         den = dx * dx + dy * dy
         if den < 0.01:
-            raise ValueError("Kenar çok kısa.")
+            raise ValueError("edge too short.")
         knots = []
         for q in path[1:-1]:
             x, y = np.subtract(q, path[0])
@@ -450,12 +450,12 @@ def develop(region, size, offset, ease, grain, limit, shear, origin, version=VER
 def validate_patch(p):
     data = p["patch"]
     if data["version"] not in (VERSION, MEASURED) or data["size"] not in (1, 0.88, 1.15):
-        raise ValueError("Manken sürümü desteklenmiyor.")
+        raise ValueError("unsupported dress form version.")
     if not 0 <= data["offset"] <= 80 or len(data["flat"]) > 1300:
-        raise ValueError("Yüzey ölçeğini kontrol edin.")
+        raise ValueError("check the surface scale.")
     body = form(data["size"], data["version"])
     if [anchor(q) for q in data["outline"]] != data["anchors"]:
-        raise ValueError("Yüzey bağı kayıp.")
+        raise ValueError("missing surface link.")
     xy, xyz, faces = table(p)
     if (
         xy.shape != (len(xyz), 2)
@@ -468,13 +468,13 @@ def validate_patch(p):
         or np.any(~np.isfinite(xy))
         or np.any(abs(xy) > 20000)
     ):
-        raise ValueError("Geçersiz yüzey eşlemesi.")
+        raise ValueError("invalid surface map.")
     expected = np.array([sample(body, q, data["offset"]) for q in data["uv"]])
     if not np.allclose(xyz, expected, rtol=0, atol=1e-6):
-        raise ValueError("Yüzey konumu uyuşmuyor.")
+        raise ValueError("surface position mismatch.")
     t = xy[faces]
     if np.min(np.linalg.det(t[:, 1:] - t[:, :1])) <= 1e-7:
-        raise ValueError("Ters veya bozuk açınım.")
+        raise ValueError("inverted or invalid map.")
     if "extension" in data:
         info = data["extension"]
         if (
@@ -484,9 +484,9 @@ def validate_patch(p):
             or not 0 < info["first"] < len(faces)
             or info.get("added") != len(faces) - info["first"]
         ):
-            raise ValueError("Genişletme kaydı geçersiz.")
+            raise ValueError("invalid extension record.")
     if p["report"]["failed"]:
-        raise ValueError("Çözümlenmemiş açınım.")
+        raise ValueError("unresolved map.")
 
 
 def compare_at(p, previous):
@@ -518,14 +518,14 @@ def prepare(d, op):
     from workshop import seam, boundary, require
 
     ids = op["ids"]
-    require(d["avatar"] and ids and set(ids).issubset({r["id"] for r in d["regions"]}), "Alan seçin.")
+    require(d["avatar"] and ids and set(ids).issubset({r["id"] for r in d["regions"]}), "select a region.")
     grain = op.get("grain", 0)
     limit, shear = op.get("limit", 6), op.get("shear", 6)
     require(
         -180 <= grain <= 180 and 0 < limit <= 40 and 0 < shear <= 40,
-        "İplik yönü ve sapma sınırlarını kontrol edin.",
+        "check grain angle and distortion limits.",
     )
-    require(0 <= op["offset"] <= 80 and 0 <= op["ease"] <= 25, "Mesafe veya bolluk geçersiz.")
+    require(0 <= op["offset"] <= 80 and 0 <= op["ease"] <= 25, "invalid offset or ease.")
     panels = []
     right = max([boundary(p).bounds[2] + 40 for p in d["panels"]] + [65])
     for region in d["regions"]:
@@ -543,7 +543,7 @@ def prepare(d, op):
             d["form"],
             op.get("method", "arap"),
         )
-        p["name"] = "Yüzey " + str(len(d["panels"]) + len(panels) + 1)
+        p["name"] = "surface " + str(len(d["panels"]) + len(panels) + 1)
         p["report"]["region"] = region["id"]
         if op.get("previous"):
             compare_at(p, op["previous"])
@@ -580,19 +580,19 @@ def divide(d, op):
     from workshop import uid, require
 
     r = next((v for v in d["regions"] if v["id"] == op["id"]), None)
-    require(r, "Bölünecek alan seçin.")
+    require(r, "select a region to split.")
     poly = Polygon(r["points"])
     x, y = poly.centroid.coords[0]
     angle = math.radians(op.get("angle", 0))
     u, v = math.cos(angle), math.sin(angle)
     shifts = [(a - x) * -v + (b - y) * u for a, b in r["points"]]
     shift = op.get("position", 50) / 100
-    require(0 < shift < 1 and math.isfinite(angle), "Bölme konumu 0 ile 100 arasında olmalı.")
+    require(0 < shift < 1 and math.isfinite(angle), "split position must be between 0 and 100.")
     shift = min(shifts) * (1 - shift) + max(shifts) * shift
     x -= v * shift
     y += u * shift
     pieces = split(poly, LineString([(x - 3000 * u, y - 3000 * v), (x + 3000 * u, y + 3000 * v)]))
-    require(len(pieces.geoms) == 2, "Bölme iki alan oluşturmalı. Açıyı veya konumu değiştirin.")
+    require(len(pieces.geoms) == 2, "a split must create two regions. adjust the angle or position.")
     d["regions"].remove(r)
     # Split the corresponding edge of each unflattened neighbour at the T junction.
     junctions = pieces.geoms[0].boundary.intersection(pieces.geoms[1].boundary)
@@ -623,7 +623,7 @@ def current(p, shape):
         return dict(
             result,
             status="unmapped",
-            reason="Pens, birleşim veya eski yüzey. Düz ölçüler güncel, yüzeyi yeniden açın.",
+            reason="dart, join or legacy surface detected. flat measurements are current. flatten again.",
         )
     if "patch" not in p:
         return result
@@ -633,10 +633,10 @@ def current(p, shape):
     areas = area(cells)
     keep = np.flatnonzero(areas > 1e-7)
     if not len(keep):
-        return dict(result, status="unmapped", reason="Parça kayıtlı yüzeyin dışında.")
+        return dict(result, status="unmapped", reason="panel outside the saved surface.")
     covered = float(areas[keep].sum())
     if covered > shape.area + 1e-4:
-        return dict(result, status="unmapped", reason="Eşleme katları örtüşüyor.")
+        return dict(result, status="unmapped", reason="overlapping map layers.")
     # Undo the original cross-grain ease before probing today's grain direction.
     a = math.radians(initial["grain"])
     u = np.array([math.cos(a), math.sin(a)])
@@ -648,7 +648,7 @@ def current(p, shape):
     dx = physical[:, 1:] - physical[:, :1]
     normal = np.linalg.norm(np.cross(dx[:, 0], dx[:, 1]), axis=1)
     if np.min(normal) < 1e-8:
-        raise ValueError("Bozuk yüzey üçgeni.")
+        raise ValueError("invalid surface triangle.")
     projected = flat[selected]
     weight = (
         areas[keep]
@@ -736,7 +736,7 @@ def _adjacent(data, shape):
     xy, _, faces = table({"patch": data})
     coords = [tuple(q) for q in data["uv"]]
     if len(set(coords)) != len(coords) or any(t % STEP for q in coords for t in q):
-        raise ValueError("Manken ızgarası eşlenemedi.")
+        raise ValueError("could not map the form grid.")
     edges = Counter(tuple(sorted((f[k], f[k - 1]))) for f in faces for k in range(3))
     tips = set()
     for (a, b), count in edges.items():
@@ -758,14 +758,14 @@ def _adjacent(data, shape):
                     seen.add(key)
                     new.append([lookup.setdefault(q, len(lookup)) for q in tri])
     if not new or len(lookup) > 1300:
-        raise ValueError("Manken sınırına ulaşıldı. Kenarı daraltın veya bölün.")
+        raise ValueError("form boundary reached. narrow or split the edge.")
     uv = np.array(list(lookup), float)
     extra = np.array(new, dtype=int)
     orientation = np.linalg.det(uv[faces][:, 1:] - uv[faces][:, :1])
     if np.all(orientation < 0):
         extra = extra[:, [0, 2, 1]]
     elif not np.all(orientation > 0):
-        raise ValueError("Tutarsız yüzey yönü.")
+        raise ValueError("inconsistent surface orientation.")
     return uv, extra
 
 
@@ -775,7 +775,7 @@ def extend(p, shape):
 
     before = current(p, shape)
     if before["status"] != "partial":
-        raise ValueError("Kısmi bir manken eşlemesi seçin.")
+        raise ValueError("select a partially mapped form.")
     data = p["patch"]
     body = form(data["size"], data["version"])
     grain = p["report"]["grain"]
@@ -810,11 +810,11 @@ def extend(p, shape):
         data["xyz"].extend(sample(body, q, data["offset"]) for q in uv[ids])
         data["strain"].extend(metrics[keep].round(6).tolist())
         if np.ptp(np.array(data["uv"])[:, 0]) >= PERIOD:
-            raise ValueError("Bölge mankeni sarıyor. Açınımı bölün.")
+            raise ValueError("region wraps around the form. split the map.")
         flat, _, tri = table(p)
         tiles = polygons(flat[tri])
         if sum(t.area for t in tiles) - union_all(tiles).area > 1e-4:
-            raise ValueError("Yeni üçgenler üst üste geliyor. Sınırı değiştirin.")
+            raise ValueError("new triangles overlap. change the boundary.")
         now = current(p, shape)
         if now["status"] == "mapped":
             data["extension"] = dict(
@@ -826,4 +826,4 @@ def extend(p, shape):
             return
         if now["status"] != "partial":
             break
-    raise ValueError("Kalan alan güvenle bağlanamadı. Sınırı daraltın veya bölün.")
+    raise ValueError("cannot map the remaining area safely. narrow or split the region.")

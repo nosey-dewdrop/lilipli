@@ -48,12 +48,12 @@ def require(condition, text):
 def vec(v, n=2):
     require(
         type(v) == list and len(v) == n and all(type(x) in (float, int) and abs(x) < 10000 for x in v),
-        "Koordinat geçersiz.",
+        "invalid coordinate.",
     )
     return v
 
 
-def part(points, name="Parça", **kwargs):
+def part(points, name="panel", **kwargs):
     p = dict(
         id=uid(),
         name=name,
@@ -87,7 +87,7 @@ def edge_path(e, b):
         ]
     c = vec(e["c"])
     if e.get("weights"):
-        require(len(e["weights"]) <= 1024, "Eğri örnek sayısı geçersiz.")
+        require(len(e["weights"]) <= 1024, "invalid curve sample count.")
         points = [a]
         for pair in e["weights"]:
             v, w = vec(pair)
@@ -103,7 +103,7 @@ def edge_path(e, b):
 
 def paths(p):
     es = p["edges"]
-    require(3 <= len(es) <= 768, "Sınırı en az üç noktayla kapatın.")
+    require(3 <= len(es) <= 768, "close the boundary with at least three points.")
     return {e["id"]: LineString(edge_path(e, es[(i + 1) % len(es)]["a"])) for i, e in enumerate(es)}
 
 
@@ -124,12 +124,12 @@ def darts(p):
     results = []
     for dart in p["darts"]:
         line = ls.get(dart["edge"])
-        require(line is not None and len(line.coords) == 2, "Pens için düz kenar seçin.")
+        require(line is not None and len(line.coords) == 2, "select a straight edge for the dart.")
         width, depth = dart["width"], dart["depth"]
-        require(1 <= depth <= 1000 and 1 <= width < line.length, "Pens ölçüsü kenara sığmıyor.")
+        require(1 <= depth <= 1000 and 1 <= width < line.length, "dart does not fit the edge.")
         center = dart.get("center", 0.5)
         half = width / line.length / 2
-        require(half < center < 1 - half, "Pens ucu kenar dışında.")
+        require(half < center < 1 - half, "dart tip outside the edge.")
         a, b = [
             list(line.interpolate(t, normalized=True).coords[0]) for t in (center - half, center + half)
         ]
@@ -138,30 +138,30 @@ def darts(p):
         tip = [x - side * (b[1] - a[1]) * depth / width, y + side * (b[0] - a[0]) * depth / width]
         triangle = Polygon([a, tip, b])
         require(
-            shape.contains(Point(tip)) and shape.buffer(1e-6).covers(triangle), "Pens sınırı aşıyor."
+            shape.contains(Point(tip)) and shape.buffer(1e-6).covers(triangle), "dart crosses the boundary."
         )
-        require(not any(triangle.intersects(Polygon(t)) for t in results), "Pensler çakışıyor.")
+        require(not any(triangle.intersects(Polygon(t)) for t in results), "darts overlap.")
         results.append([a, tip, b])
     return results
 
 
 def validate(d):
     require(
-        d["unit"] == "mm" and len(d["panels"]) <= 80 and len(d["seams"]) <= 1200, "Belge sınırı aşıldı."
+        d["unit"] == "mm" and len(d["panels"]) <= 80 and len(d["seams"]) <= 1200, "document limit exceeded."
     )
-    require(d["avatar"] in (None, 1, 1.15, 0.88), "Manken tipi geçersiz.")
+    require(d["avatar"] in (None, 1, 1.15, 0.88), "invalid dress form.")
     for seq in [d["draft"], d.get("pen", []), d.get("trace", {}).get("points", [])]:
-        require(type(seq) == list and len(seq) <= 1024, "Çizgi çok uzun.")
+        require(type(seq) == list and len(seq) <= 1024, "line too long.")
         for q in seq:
             vec(q)
-    require(d.get("form") in (None, tailor.VERSION, tailor.MEASURED), "Manken sürümü geçersiz.")
+    require(d.get("form") in (None, tailor.VERSION, tailor.MEASURED), "invalid form version.")
     if d.get("form"):
         for q in d.get("pen", []):
             tailor.anchor(q)
     ids = set()
     for r in d["regions"]:
         require(
-            identifier(r["id"]) and r["id"] not in ids and 3 <= len(r["points"]) <= 150, "Alan geçersiz."
+            identifier(r["id"]) and r["id"] not in ids and 3 <= len(r["points"]) <= 150, "invalid region."
         )
         ids.add(r["id"])
         for q in r["points"]:
@@ -169,29 +169,29 @@ def validate(d):
         if d.get("form"):
             for q in r["points"]:
                 tailor.anchor(q)
-        require(Polygon(r["points"]).is_valid, "Alan kendini kesiyor.")
+        require(Polygon(r["points"]).is_valid, "region crosses itself.")
     lines = {}
     issues = []
     lengths = []
     for p in d["panels"]:
         pid = p["id"]
-        require(identifier(pid) and pid not in ids, "Parça kimliği geçersiz.")
+        require(identifier(pid) and pid not in ids, "invalid panel id.")
         ids.add(pid)
         require(
             isinstance(p["name"], str) and 0 < len(p["name"]) <= 42 and p["name"].isprintable(),
-            "Parça adı geçersiz.",
+            "invalid panel name.",
         )
-        require(re.fullmatch("#[a-fA-F0-9]{6}", p["color"]), "Renk geçersiz.")
+        require(re.fullmatch("#[a-fA-F0-9]{6}", p["color"]), "invalid color.")
         require(
             30 <= p["mass"] <= 900 and 1 <= p["stretch"] <= 100 and 0 <= p["bend"] <= 100,
-            "Malzeme değeri geçersiz.",
+            "invalid material property.",
         )
         require(
             0 <= p["allowance"] <= 60
             and type(p["count"]) == int
             and 1 <= p["count"] <= 20
             and -180 <= p["grain"] <= 180,
-            "Pay, yön veya adet geçersiz.",
+            "invalid allowance, grain or quantity.",
         )
         vec(p["pose"], 5)
         if "patch" in p:
@@ -211,7 +211,7 @@ def validate(d):
                     math.dist(vec(a), [s, y]) < 1e-7
                     for a, (y, s) in zip(c["inverse"], meridian(c["profile"]))
                 ),
-                "Manken eşlemesi geçersiz.",
+                "invalid form map.",
             )
         for q in p["pins"]:
             vec(q)
@@ -221,23 +221,23 @@ def validate(d):
         ls = paths(p)
         require(
             len(ls) == len(p["edges"]) and all(identifier(k) and v.length > 0.05 for k, v in ls.items()),
-            "Kenar geçersiz veya çok kısa.",
+            "invalid or short edge.",
         )
-        require(not p.get("fold") or p["fold"] in ls, "Kat kenarı silinmiş.")
+        require(not p.get("fold") or p["fold"] in ls, "fold edge deleted.")
         shape = boundary(p)
-        require(shape.is_valid and shape.area >= 4, "Sınır açık, kendini kesiyor veya çok küçük.")
+        require(shape.is_valid and shape.area >= 4, "boundary is open, self-intersecting or too small.")
         darts(p)
         for e, v in ls.items():
             lines[pid, e] = v
         for e in p["edges"]:
-            require(all(0 <= t <= 1 for t in e.get("marks", [])), "Çentik kenar dışında.")
+            require(all(0 <= t <= 1 for t in e.get("marks", [])), "notch outside the edge.")
     if d.get("trace"):
-        require(d["trace"]["id"] in ids, "Stil çizgisinin parçası bulunamadı.")
+        require(d["trace"]["id"] in ids, "style line panel missing.")
     occupied = {}
     for s in d["seams"]:
         require(
             identifier(s["id"]) and s["id"] not in ids and type(s["ease"]) == bool,
-            "Dikiş kimliği geçersiz.",
+            "invalid seam id.",
         )
         ids.add(s["id"])
         lens = []
@@ -245,19 +245,19 @@ def validate(d):
             key = pid, e
             require(
                 key in lines and 0 <= x <= 1 and 0 <= y <= 1 and abs(x - y) > 1e-7,
-                "Dikiş aralığı geçersiz.",
+                "invalid seam range.",
             )
             lo, hi = sorted([x, y])
             require(
                 all(min(hi, r) - max(lo, l) < 1e-6 for l, r in occupied.get(key, [])),
-                "Aynı aralık iki kez dikilemez.",
+                "cannot sew the same range twice.",
             )
             occupied.setdefault(key, []).append((lo, hi))
             lens.append(lines[key].length * abs(x - y))
         lengths.append(lens)
         if abs(lens[0] - lens[1]) > 1 and not s["ease"]:
             issues.append(
-                f"Dikiş {len(lengths)} farkı {abs(lens[0] - lens[1]):.1f} mm. Kenarı düzeltin veya yedirme seçin."
+                f"seam {len(lengths)} difference {abs(lens[0] - lens[1]):.1f} mm. adjust the edge or choose ease."
             )
     return lines, lengths, issues
 
@@ -338,14 +338,14 @@ def develop(region, size, offset, ease, dx):
     pts = region["points"]
     require(
         3 <= len(pts) <= 150 and Polygon(pts).is_valid,
-        "Manken üzerinde kapalı, kesişmeyen bir alan çizin.",
+        "draw a closed region without crossings on the form.",
     )
     for q in pts:
         vec(q)
     lo, hi = min(y for x, y in pts), max(y for x, y in pts)
     require(
         0 <= lo < hi <= 805 and max(x for x, y in pts) - min(x for x, y in pts) < math.tau,
-        "Manken sınırını aşan bölge.",
+        "region extends beyond the form.",
     )
     rows = profile(size)
     mer = meridian(rows)
@@ -364,7 +364,7 @@ def develop(region, size, offset, ease, dx):
         dy=0,
         offset=offset,
     )
-    p = part(xy, "Yüzey", chart=chart)
+    p = part(xy, "surface", chart=chart)
     for i, e in enumerate(p["edges"]):
         e["surface"] = [pts[i], pts[(i + 1) % len(pts)]]
     # Integrate intrinsic circumference over horizontal slices. Ease is intentional.
@@ -405,9 +405,9 @@ def develop(region, size, offset, ease, dx):
 def flatten(d, chosen, offset, ease, auto):
     require(
         d["avatar"] and chosen and 0 <= offset <= 80 and 0 <= ease <= 25,
-        "Bölge seçin ve mesafeyi kontrol edin.",
+        "select a region and check the offset.",
     )
-    require(set(chosen).issubset({r["id"] for r in d["regions"]}), "Alan bulunamadı.")
+    require(set(chosen).issubset({r["id"] for r in d["regions"]}), "region not found.")
     for region in d["regions"]:
         if region["id"] not in chosen:
             continue
@@ -426,7 +426,7 @@ def flatten(d, chosen, offset, ease, auto):
         info = p["report"]
         require(
             info["weft"] <= 8.0,
-            f"Atkı sapması %{info['weft']:.1f} · boyundan {info['worst']:.0f} mm. Bölgeyi bölüp yeniden açın.",
+            f"weft distortion %{info['weft']:.1f} · from neck {info['worst']:.0f} mm. split the region and flatten again.",
         )
         p["name"] += " " + str(len(d["panels"]) + 1)
         if auto:
@@ -457,7 +457,7 @@ def bisect_region(d, key):
     shape = Polygon(r["points"])
     x, y, u, v = shape.bounds
     result = split(shape, LineString([(x - 1, (v + y) / 2), (u + 1, (v + y) / 2)]))
-    require(len(result.geoms) > 1, "Bölme başarısız.")
+    require(len(result.geoms) > 1, "split failed.")
     d["regions"].remove(r)
     for geom in result.geoms:
         d["regions"].append(dict(id=uid(), points=[list(q) for q in geom.exterior.coords[:-1]]))
@@ -530,7 +530,7 @@ def rebind(d, old, new, sew=False):
                     dest["darts"].append(dict(dart, edge=ne, center=(center - a) / (b - a)))
                     break
             else:
-                raise ValueError("Kesim pensin üzerinden geçiyor. Önce pensi taşıyın.")
+                raise ValueError("cut crosses a dart. move the dart first.")
     result = []
     for s in d["seams"]:
         kept = False
@@ -671,30 +671,30 @@ def child(p, shape, suffix):
 def cut(d, key, points, sew):
     p = next(p for p in d["panels"] if p["id"] == key)
     shape = boundary(p)
-    require(len(points) >= 2, "Kesim için iki nokta seçin.")
+    require(len(points) >= 2, "select two points for the cut.")
     path = list(LineString(points).simplify(0.35).coords)
 
     def end(a, b):
         length = math.dist(a, b)
-        require(length > 0.01, "Kesim yönü geçersiz.")
+        require(length > 0.01, "invalid cut direction.")
         return [x + 5000 * (x - y) / length for x, y in zip(a, b)]
 
     line = LineString([end(path[0], path[1]), *path[1:-1], end(path[-1], path[-2])])
-    require(line.is_simple, "Kesim kendini kesiyor.")
+    require(line.is_simple, "cut crosses itself.")
     pieces = list(split(shape, line).geoms)
-    require(len(pieces) == 2 and min(q.area for q in pieces) > 10, "Kesim iki bölge oluşturmalı.")
-    require(abs(sum(q.area for q in pieces) - shape.area) < 1e-5, "Kesim alanı korunmadı.")
+    require(len(pieces) == 2 and min(q.area for q in pieces) > 10, "cut must create two regions.")
+    require(abs(sum(q.area for q in pieces) - shape.area) < 1e-5, "cut did not preserve area.")
     return rebind(d, [p], [child(p, q, " " + str(i + 1)) for i, q in enumerate(pieces)], sew)
 
 
 def join(d, ids):
     old = [p for p in d["panels"] if p["id"] in ids]
-    require(len(old) == 2, "İki parça seçin.")
+    require(len(old) == 2, "select two panels.")
     a, b = map(boundary, old)
     merged = a.union(b)
     require(
         merged.geom_type == "Polygon" and not merged.interiors and a.intersection(b).area < 0.001,
-        "Masada ortak kenarlı ve çakışmayan iki parça seçin.",
+        "select two non-overlapping panels with a shared edge on the table.",
     )
     q = child(old[0], merged, " +")
     if old[0].get("patch") != old[1].get("patch") or old[1].get("mappingLost"):
@@ -733,7 +733,7 @@ def subdivision(seam, lines, lengths):
 def mesh(d):
     lines, lengths, issues = validate(d)
     if d.get("draft") or d.get("regions") or d.get("pen"):
-        issues.append("Açık çizimi veya manken bölgesini tamamlayın.")
+        issues.append("finish the open drawing or region on the form.")
     extra = {k: set() for k in lines}
     samples = []
     dartlinks = []
@@ -789,7 +789,7 @@ def mesh(d):
             ranges[e["id"]].append(nxt)
             idx[pid, e["id"], 1] = offset + nxt
         poly = Polygon(ring)
-        require(poly.is_valid, "Ağ sınırı geçersiz.")
+        require(poly.is_valid, "invalid mesh boundary.")
         x, y, u, v = poly.bounds
         step = max(24, math.sqrt((u - x) * (v - y) / 800))
         points = ring + [
@@ -819,7 +819,7 @@ def mesh(d):
         missing = poly.difference(unary_union(triangles))
         if missing.area > 1e-7:
             triangles.extend(constrained_delaunay_triangles(missing).geoms)
-        require(abs(sum(g.area for g in triangles) - poly.area) < 0.001, "Üçgenleme alanı hatalı.")
+        require(abs(sum(g.area for g in triangles) - poly.area) < 0.001, "incorrect triangulated area.")
         faces = []
         seen = {}
         for g in triangles:
@@ -868,7 +868,7 @@ def mesh(d):
             joins.append([a, b])
             bindings[sid].append([a, b])
     links.extend([a, b, 0, 1] for a, b in joins)
-    require(len(nodes) <= 12000, "Daha seyrek bir ağ kullanın.")
+    require(len(nodes) <= 12000, "use a coarser mesh.")
     return dict(
         measurements={p["id"]: tailor.current(p, boundary(p)) for p in d["panels"]},
         parts=parts,
@@ -887,13 +887,13 @@ def mesh(d):
 
 def find(items, key, kind):
     item = next((v for v in items if v["id"] == key), None)
-    require(item is not None, kind + " bulunamadı · " + str(key))
+    require(item is not None, kind + " not found · " + str(key))
     return item
 
 
 def resize(p, e, length):
     require(
-        type(length) in (float, int) and 0 < length < 10000, "Uzunluk pozitif ve mm cinsinden olmalı."
+        type(length) in (float, int) and 0 < length < 10000, "length must be positive and in mm."
     )
     edges = p["edges"]
     end = edges[(edges.index(e) + 1) % len(edges)]
@@ -908,12 +908,12 @@ def resize(p, e, length):
         end["a"] = scale(end["a"])
         if e.get("c"):
             e["c"] = scale(e["c"])
-    require(abs(LineString(edge_path(e, end["a"])).length - length) < 0.01, "Eğri ölçüsü yakınsamadı.")
+    require(abs(LineString(edge_path(e, end["a"])).length - length) < 0.01, "curve measurement did not converge.")
 
 
 def operate(d, op=None):
     if op is not None:
-        require(isinstance(op, dict) and isinstance(op.get("kind"), str), "İşlem geçersiz.")
+        require(isinstance(op, dict) and isinstance(op.get("kind"), str), "invalid operation.")
     token = None
     if op and op["kind"] in ("cut", "join", "sew", "split", "flatten", "create"):
         seed = digest([[p["id"] for p in d["panels"]], [s["id"] for s in d["seams"]], op])
@@ -921,7 +921,7 @@ def operate(d, op=None):
     try:
         return _operate(d, deepcopy(op))
     except (KeyError, IndexError, StopIteration, TypeError) as exc:
-        raise ValueError("Eksik veya geçersiz işlem alanı.") from exc
+        raise ValueError("missing or invalid operation field.") from exc
     finally:
         if token is not None:
             _transaction.reset(token)
@@ -933,8 +933,8 @@ def _operate(d, op):
     if op:
         k = op["kind"]
         if k in ("resize", "notch", "bend", "straight", "dart"):
-            p = find(d["panels"], op["panel"], "Parça")
-            e = find(p["edges"], op["edge"], "Kenar")
+            p = find(d["panels"], op["panel"], "panel")
+            e = find(p["edges"], op["edge"], "edge")
             if k == "resize":
                 resize(p, e, op["mm"])
             elif k == "notch":
@@ -958,13 +958,13 @@ def _operate(d, op):
                         )
                     )
         elif k in ("unsew", "ease"):
-            s = find(d["seams"], op["id"], "Dikiş")
+            s = find(d["seams"], op["id"], "seam")
             if k == "unsew":
                 d["seams"].remove(s)
             else:
                 s["ease"] = op["ease"]
         elif k == "sew":
-            require(type(op.get("reverse", False)) == bool, "Dikiş yönü geçersiz.")
+            require(type(op.get("reverse", False)) == bool, "invalid seam direction.")
             b = op["b"]
             if op.get("reverse"):
                 b = [*b[:2], b[3], b[2]]
@@ -973,69 +973,69 @@ def _operate(d, op):
                 s["id"] = op["id"]
             d["seams"].append(s)
         elif k == "extend":
-            panel = find(d["panels"], op["panel"], "Parça")
+            panel = find(d["panels"], op["panel"], "panel")
             require(
                 d.get("form")
                 and panel.get("patch", {}).get("version") == d["form"]
                 and d["avatar"] == panel["patch"]["size"],
-                "Parçanın özgün mankenini seçin.",
+                "select the original form for this panel.",
             )
             tailor.extend(panel, boundary(panel))
         elif k == "place":
-            find(d["panels"], op["panel"], "Parça")["pose"] = vec(op["pose"], 5)
+            find(d["panels"], op["panel"], "panel")["pose"] = vec(op["pose"], 5)
         elif k == "pin":
-            p = find(d["panels"], op["panel"], "Parça")
+            p = find(d["panels"], op["panel"], "panel")
             if "point" in op:
-                require("points" not in op, "Tek bir iğne işlemi seçin.")
+                require("points" not in op, "choose one pin operation.")
                 q = vec(op["point"])
                 # Toggle by material point. Vertex indices change on remeshing.
-                part_mesh = find(mesh(d)["parts"], p["id"], "Parça")
+                part_mesh = find(mesh(d)["parts"], p["id"], "panel")
                 xy = part_mesh["xy"]
 
                 def nearest(a):
                     return min(range(len(xy)), key=lambda i: math.dist(a, xy[i]))
 
                 j = nearest(q)
-                require(math.dist(q, xy[j]) < 1e-5, "İğne bu ağda bulunamadı.")
+                require(math.dist(q, xy[j]) < 1e-5, "pin missing from this mesh.")
                 if j in part_mesh["pins"]:
                     p["pins"] = [a for a in p["pins"] if nearest(a) != j]
                 else:
                     p["pins"].append(xy[j])
             else:
                 points = op["points"]
-                require(type(points) == list and len(points) <= 12000, "İğne listesi geçersiz.")
+                require(type(points) == list and len(points) <= 12000, "invalid pin list.")
                 shape = boundary(p).buffer(0.001)
-                require(all(shape.covers(Point(vec(q))) for q in points), "İğne kumaşın dışında.")
+                require(all(shape.covers(Point(vec(q))) for q in points), "pin outside fabric.")
                 p["pins"] = points
         elif k == "properties":
-            p = find(d["panels"], op["panel"], "Parça")
+            p = find(d["panels"], op["panel"], "panel")
             changes = op["values"]
-            require(type(changes) == dict and changes, "Özellik seçin.")
+            require(type(changes) == dict and changes, "select a property.")
             for key, value in changes.items():
                 if key == "print":
-                    require(type(value) == bool, "Baskı seçimi geçersiz.")
+                    require(type(value) == bool, "invalid print selection.")
                 elif key in ("name", "color"):
-                    require(type(value) == str, "Parça bilgisi geçersiz.")
+                    require(type(value) == str, "invalid panel data.")
                 elif key == "fold":
                     require(
                         value is None or any(e["id"] == value for e in p["edges"]),
-                        "Kat kenarı geçersiz.",
+                        "invalid fold edge.",
                     )
                 else:
                     require(
                         key in ("grain", "mass", "stretch", "bend", "allowance", "count")
                         and type(value) in (float, int),
-                        "Sayısal özellik geçersiz.",
+                        "invalid numeric property.",
                     )
                 p[key] = value
         elif k == "delete":
-            pid = find(d["panels"], op["panel"], "Parça")["id"]
+            pid = find(d["panels"], op["panel"], "panel")["id"]
             d["panels"] = [p for p in d["panels"] if p["id"] != pid]
             d["seams"] = [s for s in d["seams"] if pid not in (s["a"][0], s["b"][0])]
             if d.get("trace", {}).get("id") == pid:
                 del d["trace"]
         elif k == "create":
-            p = part([e["a"] for e in op["edges"]], f"Parça {len(d['panels']) + 1}")
+            p = part([e["a"] for e in op["edges"]], f"panel {len(d['panels']) + 1}")
             for e, v in zip(p["edges"], op["edges"]):
                 if "c" in v:
                     e["c"] = v["c"]
@@ -1058,7 +1058,7 @@ def _operate(d, op):
             else:
                 bisect_region(d, op["id"])
         else:
-            raise ValueError("Bilinmeyen işlem")
+            raise ValueError("unknown operation")
     if d.get("form"):
         d["penAnchors"] = [tailor.anchor(q) for q in d.get("pen", [])]
         for r in d["regions"]:
@@ -1122,7 +1122,7 @@ def migrate(doc):
             )
     for a, b in plan["seams"]:
         la, lb = lookup[a], lookup[b]
-        require(len(la) == 1 or len(lb) == 1, "Dikiş bölmesi gerekli.")
+        require(len(la) == 1 or len(lb) == 1, "seam split required.")
         total = sum(x[2] for x in lb)
         f = 0
         for pid, e, length in lb:

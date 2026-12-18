@@ -44,7 +44,7 @@ def measure(v, faces):
     for _ in range(2):
         r[1:-1] = 0.5 * r[1:-1] + 0.25 * (r[2:] + r[:-2])
     if not (30 < r.min() and r.max() < 220):
-        raise ValueError("Unexpected torso scale")
+        raise ValueError("unexpected torso scale")
     return r.round(3).tolist()
 
 

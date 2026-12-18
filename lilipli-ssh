@@ -22,14 +22,14 @@ if [[ -n ${LILIPLI_ASK_DIR:-} ]]; then
   exec /usr/bin/security find-generic-password -s "$service" -a "$LILIPLI_ACCOUNT" -w
 fi
 
-[[ -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || fail 'Bu komut kendi Mac’inin yerel Terminal’inde çalışır.'
-[[ -t 0 ]] || fail 'Terminal gerekli.'
+[[ -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || fail 'open this on your own mac, outside the remote session.'
+[[ -t 0 ]] || fail 'terminal required.'
 case "$0" in
   *.command) mkdir -p "$base" ;;
   "$base/connect") ;;
-  *) fail 'Kurulum yolunu kontrol et.' ;;
+  *) fail 'check the installation path.' ;;
 esac
-[[ -x "$0" ]] || fail 'Dosya çalıştırılamıyor. ZIP’i Mac’te yeniden aç.'
+[[ -x "$0" ]] || fail 'file is not executable. extract the zip on your mac.'
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 case "${1:-}" in
   ''|--change|--forget) ;;
@@ -45,8 +45,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
 if [[ ! -f "$target" ]]; then
-  [[ $# == 0 ]] || fail 'Kayıt yok.'
-  printf 'Lilipli · Kiralık Mac bağlantısı\n'
+  [[ $# == 0 ]] || fail 'no saved connection.'
+  printf 'lilipli · remote mac\n'
   count=0
   if [[ -r "$HOME/.ssh/config" ]]; then
     while IFS= read -r name; do
@@ -58,13 +58,13 @@ if [[ ! -f "$target" ]]; then
         if ($i ~ /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/ && !seen[$i]++) print $i
     }' "$HOME/.ssh/config")
   fi
-  if (( count )); then printf 'Kiralık Mac’in numarasını gir veya SSH komutunu yaz.\n'; fi
-  printf 'Örnek: ssh -p PORT kullanıcı@adres (buraya parola yazma)\n'
+  if (( count )); then printf 'enter the number of your mac or type your ssh command.\n'; fi
+  printf 'example  ssh -p port user@host  (never enter a password here)\n'
   read -r -a fields
-  [[ -n ${fields[0]:-} ]] || fail 'Sunucu seçilmedi.'
+  [[ -n ${fields[0]:-} ]] || fail 'no server selected.'
   set -- "${fields[@]}"
   if [[ $# == 1 && "$1" =~ ^[1-9][0-9]{0,4}$ && $count -gt 0 ]]; then
-    (( $1 <= count )) || fail 'Listede bu numara yok.'
+    (( $1 <= count )) || fail 'select a number from the list.'
     set -- "${choices[$1]}"
   fi
   if [[ ${1:-} == ssh ]]; then shift; fi
@@ -74,10 +74,10 @@ if [[ ! -f "$target" ]]; then
   elif [[ $# == 3 && $2 == -p && $3 =~ ^[0-9]{1,5}$ ]]; then
     portarg=(-p "$3"); set -- "$1"
   fi
-  [[ $# == 1 && "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.:@-]*$ ]] || fail 'SSH adını veya ssh -p PORT kullanıcı@adres biçimini kullan.'
+  [[ $# == 1 && "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.:@-]*$ ]] || fail 'enter your ssh alias or ssh -p port user@host.'
   /usr/bin/ssh -G ${portarg[@]+"${portarg[@]}"} "$1" > "$work/config"
   if grep -Eq '^(proxyjump|proxycommand|hostkeyalias) ' "$work/config"; then
-    fail 'Bu yardımcı yalnız doğrudan SSH bağlantısını destekliyor.'
+    fail 'this helper supports direct ssh connections only.'
   fi
   user=$(awk '$1=="user" {print $2;exit}' "$work/config")
   host=$(awk '$1=="hostname" {print $2;exit}' "$work/config")
@@ -86,7 +86,7 @@ if [[ ! -f "$target" ]]; then
 else
   read -r user host port < "$target"
 fi
-[[ "$host" =~ ^[a-zA-Z0-9_:][a-zA-Z0-9_.:-]*$ && "$user" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && "$port" =~ ^[0-9]{1,5}$ ]] || fail 'Hedef geçersiz.'
+[[ "$host" =~ ^[a-zA-Z0-9_:][a-zA-Z0-9_.:-]*$ && "$user" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && "$port" =~ ^[0-9]{1,5}$ ]] || fail 'invalid destination.'
 account="$user@$host:$port"
 if [[ ${1:-} == --forget ]]; then
   /usr/bin/security delete-generic-password -s "$service" -a "$account" >/dev/null
@@ -96,14 +96,14 @@ fi
 lookup="$host"
 if [[ $port != 22 ]]; then lookup="[$host]:$port"; fi
 /usr/bin/ssh-keygen -F "$lookup" -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1 ||
-  fail 'Sunucu bu Mac’te tanınmıyor. Önce normal SSH ile sunucu kimliğini doğrula.'
+  fail 'unknown server. verify its identity in a regular ssh session first.'
 if [[ ${1:-} == --change ]] || ! /usr/bin/security find-generic-password -s "$service" -a "$account" >/dev/null 2>&1; then
-  printf '%s için SSH parolanı macOS’a gir. Yazarken görünmez.\n' "$account"
+  printf 'enter the ssh password for %s in the hidden macos prompt.\n' "$account"
   /usr/bin/security add-generic-password -U -s "$service" -a "$account" -w
 fi
 if [[ ! -f "$target" ]]; then printf '%s %s %s\n' "$user" "$host" "$port" > "$target"; fi
 
-printf 'Atölye bağlandığında http://127.0.0.1:18765 açılır. Çıkmak için Ctrl+B, sonra D.\n'
+printf 'once connected, open http://127.0.0.1:18765 · detach with ctrl+b then d.\n'
 delay=3
 short=0
 while :; do
@@ -121,24 +121,24 @@ while :; do
   [[ $rc == 255 ]] || exit "$rc"
   grep -Ei "denied|failed|changed|forwarding|timed out|reset|closed|refused|unreachable|resolve" "$work/error" >&2 || :
   if grep -Eiq 'permission denied|authentication failed|host key|identification has changed|forwarding failed|address already in use|could not request local forwarding' "$work/error"; then
-    fail 'Bağlantı durdu. Parola değiştiyse Anahtar Zinciri’ndeki ilgili Lilipli Wander SSH kaydını güncelle.'
+    fail 'connection stopped. if your password changed, update the lilipli wander ssh entry in keychain.'
   fi
   # OpenSSH can write its disconnect notice directly to the PTY, bypassing -E.
   # A verified login followed by exit 255 is distinct from a rejected password.
   if grep -q '^Authenticated to ' "$work/error"; then
     if (( SECONDS - start < 15 )); then
       short=$((short + 1))
-      (( short < 3 )) || fail 'Üç kısa bağlantı kapandı. Sunucudaki oturumu kontrol et.'
+      (( short < 3 )) || fail 'three short connections ended. check your remote session.'
     else
       short=0
     fi
   else
-    [[ ! -d "$work/asked" ]] || fail 'Giriş doğrulanamadı. Otomatik deneme durdu.'
+    [[ ! -d "$work/asked" ]] || fail 'login not verified. automatic retry stopped.'
     grep -Eiq 'broken pipe|reset by peer|connection reset|timed out|timeout, server|unreachable|network is down|no route to host|connection refused|could not resolve|connection .*closed|connection closed' "$work/error" || exit "$rc"
   fi
   if [[ -d "$work/asked" ]]; then rmdir "$work/asked"; fi
   if (( SECONDS - start >= 60 )); then delay=3; fi
-  printf 'Ağ kesildi. %s saniye sonra yeniden denenecek. Durdurmak için Ctrl+C.\n' "$delay" >&2
+  printf 'disconnected. retrying in %s seconds. press ctrl+c to stop.\n' "$delay" >&2
   sleep "$delay"
   delay=$((delay < 30 ? delay * 2 : 60))
 done

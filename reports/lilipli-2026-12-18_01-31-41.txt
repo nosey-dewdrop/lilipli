@@ -1,0 +1,18 @@
+Lilipli · Kendi Mac’ine indirme · 18 Aralık 2026
+
+Çalıştığım makine sanal Mac. Orada bir bağlantıya tıklarsan dosya da oraya iner. Kendi Mac’ine erişmedim veya oraya bir şey kurmadım.
+
+1. Uzak masaüstü penceresini küçült. Kendi Mac’inin Safari’sinde github.com/nosey-dewdrop/lilipli adresini aç.
+2. README’nin başında “Mac bağlantısını indir (ZIP)” bağlantısına tıkla.
+3. İndirilenler’den ZIP’i aç. Lilipli.command dosyasına çift tıkla.
+4. Kiralık Mac listelenirse numarasını gir. Listelenmezse kullandığın SSH adını veya normal SSH komutunu yaz. Sunucu kimliğinin önceden bu Mac’te doğrulanmış olması gerekir. Parolanı yalnız kendi Terminal’indeki macOS gizli girişine gir. Sohbete yazma.
+5. Bağlantı açıkken atölye http://127.0.0.1:18765 adresinde. Terminal penceresini açık bırak. Bilerek ayrılmak için Ctrl+B, sonra D. Sonraki bağlantılar için aynı dosyaya çift tıkla.
+
+Doğrudan indirme
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/04111129b04c8a241520cff7a38ff09e753788a2/examples/Lilipli-Mac.zip
+Kaynak
+https://raw.githubusercontent.com/nosey-dewdrop/lilipli/04111129b04c8a241520cff7a38ff09e753788a2/lilipli-ssh
+
+GitHub’dan geri indirilen ZIP, Mac’te açıldı. İçindeki çalıştırılabilir dosya kaynakla birebir aynı. macOS OpenSSH ile izole denemede numaralı seçim, 3 saniye sonra yeniden bağlantı, normal çıkış ve reddedilen parolada durma sınandı. Eski giriş yolu da geçti. Anahtar Zinciri testte benzetildi. Gerçek Mac’te Finder’dan açılış, Anahtar Zinciri ve ağ bağlantısı doğrulanmadı. Yardımcı imzasız olduğundan macOS açılışı engelleyebilir. Güvenlik ayarlarını kapatma.
+
+Yardımcı yalnızca bu Terminal bağlantısını yönetir. Kendi Mac’inde tanınan doğrudan SSH sunucusu ve açık Lilipli tmux oturumu gerekir. Kod ve ZIP içinde kullanıcıya ait bağlantı bilgisi veya parola yok. Giriş hedefi kendi Mac’inde ~/.ssh/lilipli-wander/target içinde, parola macOS Anahtar Zinciri’nde saklanır.

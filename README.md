@@ -1,5 +1,9 @@
 # Lilipli
 
+**[Mac bağlantısını indir (ZIP)](https://raw.githubusercontent.com/nosey-dewdrop/lilipli/04111129b04c8a241520cff7a38ff09e753788a2/examples/Lilipli-Mac.zip)** · [Kaynak](lilipli-ssh)
+
+Kendi Mac’inde ZIP’i aç ve **Lilipli.command** dosyasına çift tıkla. Önceden doğrulanmış SSH hedefini seç. Bu isteğe bağlı, imzasız Terminal yardımcısı mevcut `lilipli` tmux oturumuna bağlanır. Parolayı yerel Anahtar Zinciri’ne kaydeder ve ağ kesilince bağlantıyı yeniden dener. Atölye tünelde [127.0.0.1:18765](http://127.0.0.1:18765) üzerinden açılır.
+
 ## Wander · yüzey eşleme, döküm ve ortak fizik adımı
 
 [Atölye kaydı · 84 sn](examples/wander/assembly.mp4) · [Üç çözücü · 49 sn](examples/wander/models.mp4) · [Gerinim](examples/wander/strain.png) · [Hızlı kat](examples/wander/fold.png) · [Ölçümler ve tekrar · TXT](reports/lilipli-2026-12-17_23-28-10.txt)

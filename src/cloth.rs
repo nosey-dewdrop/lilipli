@@ -30,7 +30,7 @@ impl V {
     }
 }
 
-/// A distance constraint. length is the rest length in metres.
+/// Rest length in solver coordinates (m for drape, mm for the workshop).
 #[derive(Clone, Copy, Debug)]
 pub struct Link {
     pub a: usize,
@@ -169,7 +169,34 @@ pub fn simulate(
     steps: usize,
     contact: Option<&crate::contact::Contacts>,
 ) {
+    fn project_distance(rows: &mut [[f64; 8]], l: Link) {
+        let (a, b) = (rows[l.a], rows[l.b]);
+        let free = a[6] + b[6];
+        if free == 0. {
+            return;
+        }
+        let d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        let length = d.norm();
+        if length < 1e-10 {
+            return;
+        }
+        let shift = d * (l.k * (1. - l.length / length) / free);
+        for (i, x) in shift.array().iter().enumerate() {
+            rows[l.a][i] += x * a[6];
+            rows[l.b][i] -= x * b[6];
+        }
+    }
+    // A sub-thickness material link needs more relaxation than a long one:
+    // an equal position residual produces far greater relative extension.
+    let short: Vec<_> = links
+        .iter()
+        .copied()
+        .filter(|l| l.length > 0. && l.length < 4.)
+        .collect();
     for _ in 0..steps {
+        // Sewing initially separated panels at rest is an assembly operation.
+        // Do not turn the initial position correction into launch velocity.
+        let assemble = assembly_mask(rows, links);
         let origin = contact.and_then(|c| c.begin(rows));
         for p in rows.iter_mut().filter(|p| p[6] > 0.) {
             for j in 0..3 {
@@ -186,34 +213,28 @@ pub fn simulate(
                 } else {
                     links.len() - j - 1
                 }];
-                let (a, b) = (rows[l.a], rows[l.b]);
-                let free = a[6] + b[6];
-                if free == 0. {
-                    continue;
-                }
-                let d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-                let length = d.norm();
-                if length < 1e-10 {
-                    continue;
-                }
-                let shift = d * (l.k * (1. - l.length / length) / free);
-                for (i, x) in shift.array().iter().enumerate() {
-                    rows[l.a][i] += x * a[6];
-                    rows[l.b][i] -= x * b[6];
-                }
+                project_distance(rows, l);
             }
             // Finish both sweep directions with seams. Otherwise the reverse
             // sweep ends on elastic links, reopening the newly closed lips.
-            for link in links.iter().filter(|link| link.length == 0.) {
-                let (a, b) = (rows[link.a], rows[link.b]);
-                let free = a[6] + b[6];
-                if free <= 0. {
-                    continue;
+            for _ in 0..if short.is_empty() { 1 } else { 4 } {
+                for &l in &short {
+                    project_distance(rows, l);
                 }
-                for j in 0..3 {
-                    let shift = (b[j] - a[j]) * link.k / free;
-                    rows[link.a][j] += shift * a[6];
-                    rows[link.b][j] -= shift * b[6];
+                if let Some(c) = contact {
+                    c.relax_metric(rows)
+                }
+                for link in links.iter().filter(|link| link.length == 0.) {
+                    let (a, b) = (rows[link.a], rows[link.b]);
+                    let free = a[6] + b[6];
+                    if free <= 0. {
+                        continue;
+                    }
+                    for j in 0..3 {
+                        let shift = (b[j] - a[j]) * link.k / free;
+                        rows[link.a][j] += shift * a[6];
+                        rows[link.b][j] -= shift * b[6];
+                    }
                 }
             }
             for p in rows.iter_mut().filter(|p| p[6] > 0.) {
@@ -239,5 +260,84 @@ pub fn simulate(
         if let (Some(c), Some(start)) = (contact, origin) {
             c.sweep(&start, rows);
         }
+        if let Some(mask) = assemble {
+            for (p, flag) in rows.iter_mut().zip(mask) {
+                if !flag || p[6] <= 0. {
+                    continue;
+                }
+                p.copy_within(0..3, 3);
+                p[4] -= 9810. * DT * DT;
+            }
+        }
+    }
+}
+
+// A moving panel on a different island must neither inhibit nor inherit
+// startup damping. Rebuild connectivity from this frame's actual constraints.
+fn assembly_mask(rows: &[[f64; 8]], links: &[Link]) -> Option<Vec<bool>> {
+    let open = |l: &Link| {
+        if l.length != 0. || l.k == 0. {
+            return false;
+        }
+        let (a, b) = (rows[l.a], rows[l.b]);
+        V(a[0] - b[0], a[1] - b[1], a[2] - b[2]).norm() > 2.
+    };
+    if !links.iter().any(open) {
+        return None;
+    }
+    let mut groups = vec![Vec::new(); rows.len()];
+    for l in links.iter().filter(|l| l.k > 0.) {
+        groups[l.a].push(l.b);
+        groups[l.b].push(l.a);
+    }
+    let mut mask = vec![false; rows.len()];
+    let mut seen = mask.clone();
+    for l in links.iter().filter(|l| open(l)) {
+        if seen[l.a] {
+            continue;
+        }
+        let mut island = vec![l.a];
+        seen[l.a] = true;
+        let mut i = 0;
+        while i < island.len() {
+            for &j in &groups[island[i]] {
+                if !seen[j] {
+                    seen[j] = true;
+                    island.push(j);
+                }
+            }
+            i += 1;
+        }
+        if island.iter().all(|&j| rows[j][..3] == rows[j][3..6]) {
+            for j in island {
+                mask[j] = true;
+            }
+        }
+    }
+    Some(mask)
+}
+
+#[test]
+fn distant_sewing_keeps_other_panel_velocity() {
+    let mut nodes = [
+        [0., 0., 0., 0., 0., 0., 1., 1.],
+        [40., 0., 0., 40., 0., 0., 1., 1.],
+        [0., 0., 50., -5., 0., 50., 1., 1.],
+    ];
+    advance(
+        &mut nodes,
+        &[Link {
+            a: 0,
+            b: 1,
+            length: 0.,
+            k: 1.,
+        }],
+        &[],
+        1,
+    );
+    assert_eq!(nodes[2][0], 5.);
+    for n in &nodes[..2] {
+        assert_eq!(n[0], 20.);
+        assert_eq!(n[0], n[3]);
     }
 }

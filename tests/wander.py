@@ -86,8 +86,8 @@ def body_test(d):
             )
             return round(float(np.median(np.sqrt(ds))), 3)
 
-        assert 3.49 <= clearance(state) < 10 and clearance(state) < clearance(old)
         print("median free node clearance (legacy vs mesh) mm", clearance(old), clearance(state))
+        assert 3.49 <= clearance(state) < 10 and clearance(state) < clearance(old)
     assert d == source and before[1] > 0 and after[1] == 0
     assert np.array_equal(state[state[:, 6] == 0], np.array(m["nodes"])[state[:, 6] == 0])
 

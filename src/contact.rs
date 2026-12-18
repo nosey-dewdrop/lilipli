@@ -157,11 +157,76 @@ impl Tree {
         Some((if hit.0 < 1e-10 { n } else { unit(d) }) * (GAP - hit.0.sqrt()))
     }
 }
+// Use the longest edge as a local tangent axis. Three rest lengths specify
+// the perpendicular foot, so this also works with archived triangle streams.
+struct Altitude {
+    ids: [usize; 3],
+    t: f64,
+    height: f64,
+    k: f64,
+}
+impl Altitude {
+    fn new(mut ids: [usize; 3], map: &HashMap<(usize, usize), Link>) -> Option<Self> {
+        let edge = |a: usize, b: usize| map.get(&(a.min(b), a.max(b))).copied();
+        for _ in 0..3 {
+            let [a, b, c] = ids;
+            let (base, left, right) = (edge(a, b)?, edge(a, c)?, edge(b, c)?);
+            let d = base.length;
+            if d >= left.length && d >= right.length && d > 1e-8 {
+                let t =
+                    0.5 + (left.length * left.length - right.length * right.length) / (2. * d * d);
+                let height = (left.length * left.length - t * t * d * d).max(0.).sqrt();
+                // Only ill-conditioned elements. A near-zero altitude
+                // amplifies even a sub-mm link error in the strain estimate.
+                if height < 1e-6 || height >= d * 0.25 {
+                    return None;
+                }
+                return Some(Self {
+                    ids,
+                    t,
+                    height,
+                    k: base.k.min(left.k).min(right.k),
+                });
+            }
+            ids.rotate_left(1);
+        }
+        None
+    }
+    fn project(&self, rows: &mut [Row]) {
+        let [a, b, c] = self.ids;
+        let weights = [self.t - 1., -self.t, 1.];
+        let inv: f64 = self
+            .ids
+            .iter()
+            .zip(weights)
+            .map(|(&i, w)| rows[i][6] * w * w)
+            .sum();
+        if inv <= 0. {
+            return;
+        }
+        let base = unit(at(&rows[b]) - at(&rows[a]));
+        let d = at(&rows[c]) - at(&rows[a]) * (1. - self.t) - at(&rows[b]) * self.t;
+        let height = d - base * dot(d, base);
+        if norm(height) < 1e-9 {
+            return;
+        }
+        let correction = (unit(height) * self.height - d) * (self.k / inv);
+        for (&idx, w) in self.ids.iter().zip(weights) {
+            let row = &mut rows[idx];
+            for (j, x) in correction.array().iter().enumerate() {
+                row[j] += row[6] * x * w;
+            }
+        }
+    }
+}
+
 pub struct Contacts {
+    thin: Vec<Altitude>,
     body: Option<Tree>,
     faces: Vec<[usize; 3]>,
     mode: u8,
     omit: HashSet<(usize, usize)>,
+    welded: Vec<usize>,
 }
 impl Contacts {
     pub fn new(
@@ -171,12 +236,61 @@ impl Contacts {
         mode: u8,
         links: &[Link],
     ) -> Self {
+        // A seam identifies two material endpoints for adjacency purposes.
+        // A vertex next to either endpoint must not repel the sewn copy.
+        // Removing a stitch automatically splits the equivalence classes.
+        let mut welded: Vec<usize> =
+            (0..links.iter().map(|l| l.a.max(l.b) + 1).max().unwrap_or(0)).collect();
+        fn root(mut i: usize, parents: &mut [usize]) -> usize {
+            while parents[i] != i {
+                parents[i] = parents[parents[i]];
+                i = parents[i];
+            }
+            i
+        }
+        for l in links.iter().filter(|l| l.length == 0.) {
+            let a = root(l.a, &mut welded);
+            let b = root(l.b, &mut welded);
+            welded[a] = b;
+        }
+        for i in 0..welded.len() {
+            welded[i] = root(i, &mut welded)
+        }
         let mut omit = HashSet::new();
         for l in links {
-            omit.insert((l.a, l.b));
-            omit.insert((l.b, l.a));
+            let (a, b) = (welded[l.a], welded[l.b]);
+            omit.insert((a, b));
+            omit.insert((b, a));
         }
+        // Nodes within the collision thickness on the stitched rest surface
+        // cannot be separated by a 2 mm air gap. Exclude only the local fan.
+        let mut nearby = vec![Vec::new(); welded.len()];
+        for l in links.iter().filter(|l| l.length > 0. && l.length < 2.) {
+            let (a, b) = (welded[l.a], welded[l.b]);
+            if a != b {
+                nearby[a].push((b, l.length));
+                nearby[b].push((a, l.length));
+            }
+        }
+        for ring in nearby.iter().filter(|r| r.len() <= 32) {
+            for &(i, a) in ring {
+                for &(j, b) in ring {
+                    if a + b < 2. {
+                        omit.insert((i, j));
+                    }
+                }
+            }
+        }
+        let mut lengths = HashMap::new();
+        for &l in links.iter().filter(|l| l.length > 0.) {
+            lengths.insert((l.a.min(l.b), l.a.max(l.b)), l);
+        }
+        let thin = faces
+            .iter()
+            .filter_map(|&f| Altitude::new(f, &lengths))
+            .collect();
         Self {
+            thin,
             body: if body.is_empty() {
                 None
             } else {
@@ -189,6 +303,17 @@ impl Contacts {
             faces,
             mode,
             omit,
+            welded,
+        }
+    }
+    fn adjacent(&self, i: usize, j: usize) -> bool {
+        let a = self.welded.get(i).copied().unwrap_or(i);
+        let b = self.welded.get(j).copied().unwrap_or(j);
+        a == b || self.omit.contains(&(a, b))
+    }
+    pub fn relax_metric(&self, rows: &mut [Row]) {
+        for a in &self.thin {
+            a.project(rows)
         }
     }
     pub fn project(&self, rows: &mut [Row], pass: usize) {
@@ -251,9 +376,7 @@ impl Contacts {
                             continue;
                         };
                         for &i in list {
-                            if face.contains(&i)
-                                || face.iter().any(|&v| self.omit.contains(&(i, v)))
-                            {
+                            if face.contains(&i) || face.iter().any(|&v| self.adjacent(i, v)) {
                                 continue;
                             }
                             let p = at(&rows[i]);
@@ -457,10 +580,7 @@ impl Contacts {
                         let (l, r) = if a.count <= b.count { (a, b) } else { (b, a) };
                         let ls = &l.ids[..l.count];
                         let rs = &r.ids[..r.count];
-                        if ls
-                            .iter()
-                            .any(|&i| rs.iter().any(|&j| i == j || self.omit.contains(&(i, j))))
-                        {
+                        if ls.iter().any(|&i| rs.iter().any(|&j| self.adjacent(i, j))) {
                             continue;
                         }
                         let ids = if ee {
